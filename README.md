@@ -42,9 +42,11 @@ cargo install --path .
 
 The keyboard's VIA interface is a hidraw node. If a command fails with a permission
 error, give your user access, for example with a rule like the one below in
-`/etc/udev/rules.d/99-keychron.rules`, followed by `sudo udevadm control --reload` and
-re-plugging the keyboard. The rule is a common pattern and has **not** been tested on a
-machine that needed it.
+`/etc/udev/rules.d/70-keychron-ultra8k.rules` (the name must sort before
+`73-seat-late.rules` for `uaccess` to apply), then run
+`sudo udevadm control --reload && sudo udevadm trigger` and re-plug the keyboard if
+needed. The rule is a common pattern and has **not** been tested on a machine that
+needed it.
 
 ```text
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", TAG+="uaccess"
