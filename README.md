@@ -52,7 +52,10 @@ KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", TAG+="uaccess"
 
 ## Usage
 
-Global options: `--pid 0x12b0` (default: prefer the wired PID), `--board FILE`.
+Global options: `--pid 0x12b0` (default: the first listed product of the board definition
+that is connected, preferring the wired PID; other devices of the same vendor are never
+opened unless you name them with `--pid`), `--board FILE`. `set` and `restore` print a
+`Device: VID:PID (role)` line first.
 
 ```bash
 keychron-ultra8k scan                       # list keyboards
@@ -112,9 +115,11 @@ optional `encoders` map written by new backups. Old files still load.
 
 ## Status
 
-- Keymap read/write, backup/verify/restore, snapshots, `docs`, `encoder get`, `macro get`
-  and `find` work against the author's unit. The test suite never touches hardware; it
-  runs against an in-memory fake board.
+- **Reads** (`scan`, `info`, `get`, `backup`, `verify`, `encoder get`, `macro get`) have
+  been run on the author's unit. **Writes** (`set`, `restore`) are tested against the
+  in-memory fake board only and have **not yet been run on hardware by this tool**.
+  Treat the first real write as an experiment: keep your own backup file and the
+  snapshots it takes. The test suite never touches hardware.
 - Mod-tap (`MT`) decoding follows QMK's bitmask encoding and is **unverified** on hardware
   (no mod-tap binding exists on the tested unit).
 - Macro decoding was checked against a populated macro buffer for down/up, text and
