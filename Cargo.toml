@@ -1,0 +1,20 @@
+[package]
+name = "keychron-ultra8k"
+version = "0.1.0"
+edition = "2024"
+description = "Read, back up, restore and document the keymap of the Keychron Q11 Ultra 8K over VIA"
+license = "GPL-3.0-only"
+readme = "README.md"
+keywords = ["keychron", "via", "keyboard", "qmk", "zmk"]
+categories = ["command-line-utilities", "hardware-support"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+qmk-via-api = "0.10.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
