@@ -58,7 +58,7 @@ them). Standard keys use plain QMK/HID usage values (4 = `KC_A` ... 231 =
 | 154 (0x9A) | `KC_SYSREQ` | A distinct HID usage (Attention). Linux does not treat it as Magic SysRq. |
 | 72 / 71 / 73 / 77 | `KC_PAUSE` / `KC_SCROLL_LOCK` / `KC_INSERT` / `KC_END` | |
 | 83 / 101 | `KC_NUM_LOCK` / `KC_APPLICATION` | |
-| 104-115 | `KC_F13`-`KC_F24` | Plain HID usages. 104 is **not** a mouse button. |
+| 104-115 | `KC_F13`-`KC_F24` | Plain HID usages. 104 is **not** a mouse button. Only F13 was confirmed on hardware; F14-F24 were added to the board definition from the HID usage table. |
 | 168-174 | `KC_MUTE`, `KC_VOLU`, `KC_VOLD`, media next/prev/stop/play | 168 is plain mute, not a knob-click marker. |
 | 189 / 190 | `KC_BRIGHTNESS_UP` / `KC_BRIGHTNESS_DOWN` | |
 | 193 / 194 | `KC_MISSION_CONTROL` / `KC_LAUNCHPAD` | Mac-mode keys. |

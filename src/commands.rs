@@ -70,7 +70,7 @@ pub fn info(board: &dyn Board, def: &BoardDef, out: &mut dyn Write) -> Result<()
     writeln!(out, "Protocol version: {}", board.protocol_version()?)?;
     writeln!(out, "Layers: {}", board.layer_count()?)?;
     writeln!(out, "Matrix: {}x{}", def.matrix.rows, def.matrix.cols)?;
-    writeln!(out, "Macro slots: {}", def.matrix.macro_slots)?;
+    writeln!(out, "Macros (firmware): {}", board.macro_count()?)?;
     Ok(())
 }
 
@@ -342,10 +342,12 @@ pub fn restore(
     }
     if let Some(encoders) = &data.encoders {
         let differ = backup::encoder_differences(board, def, encoders).len();
-        writeln!(
-            out,
-            "Knob bindings: {differ} differ; not restored (use Keychron Launcher)"
-        )?;
+        if differ > 0 {
+            writeln!(
+                out,
+                "Knob bindings: {differ} differ; not restored (use Keychron Launcher)"
+            )?;
+        }
     }
     snapshots.take(board, def, SnapshotPhase::Post, out)?;
     if !report.errors.is_empty() || report.readback.mismatches > 0 {
@@ -724,6 +726,12 @@ mod tests {
             text.contains("Knob bindings: 2 differ; not restored (use Keychron Launcher)"),
             "{text}"
         );
+        // knob bindings that match print nothing
+        let matching = backup::read_board(&board, &d, "x").unwrap();
+        matching.save(&file).unwrap();
+        let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
+        r.unwrap();
+        assert!(!text.contains("Knob bindings"), "{text}");
         // a backup without encoders prints nothing about knobs
         let mut plain = backup::read_keymap(&board, &d).unwrap();
         plain.encoders = None;
@@ -860,6 +868,10 @@ mod tests {
         let (r, text) = run(|o| info(&board, &d, o));
         r.unwrap();
         assert!(text.contains("Protocol version: 12") && text.contains("Matrix: 6x17"));
+        board.seed_macro_count(16);
+        let (r, text) = run(|o| info(&board, &d, o));
+        r.unwrap();
+        assert!(text.contains("Macros (firmware): 16"), "{text}");
         let (r, text) = run(|o| board_summary(&d, o));
         r.unwrap();
         assert!(

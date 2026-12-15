@@ -139,6 +139,15 @@ mod tests {
     }
 
     #[test]
+    fn decode_f13_to_f24() {
+        let d = def();
+        for (i, value) in (104u16..=115).enumerate() {
+            assert_eq!(d.decode(value), format!("KC_F{}", 13 + i));
+        }
+        assert_eq!(d.find_keycode("f20").len(), 1);
+    }
+
+    #[test]
     fn decode_layer_tap() {
         let d = def();
         assert_eq!(d.decode(0x432c), "LT(3, KC_SPACE)");
@@ -180,9 +189,9 @@ mod tests {
     }
 
     #[test]
-    fn standard_table_has_the_original_102_entries() {
+    fn standard_table_is_the_original_102_entries_plus_f13_to_f24() {
         let d = def();
-        assert_eq!(d.keycodes.standard.len(), 102);
+        assert_eq!(d.keycodes.standard.len(), 102 + 12);
         assert_eq!(d.decode(154), "KC_SYSREQ");
         assert_eq!(d.decode(70), "KC_PRINT_SCREEN");
     }

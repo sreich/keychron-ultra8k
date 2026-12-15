@@ -1108,6 +1108,55 @@
       {
         "value": 231,
         "name": "KC_RIGHT_GUI"
+      },
+      {
+        "value": 104,
+        "name": "KC_F13",
+        "note": "standard HID F13, NOT a mouse button (confirmed on hardware); F14-F24 follow the HID usage table"
+      },
+      {
+        "value": 105,
+        "name": "KC_F14"
+      },
+      {
+        "value": 106,
+        "name": "KC_F15"
+      },
+      {
+        "value": 107,
+        "name": "KC_F16"
+      },
+      {
+        "value": 108,
+        "name": "KC_F17"
+      },
+      {
+        "value": 109,
+        "name": "KC_F18"
+      },
+      {
+        "value": 110,
+        "name": "KC_F19"
+      },
+      {
+        "value": 111,
+        "name": "KC_F20"
+      },
+      {
+        "value": 112,
+        "name": "KC_F21"
+      },
+      {
+        "value": 113,
+        "name": "KC_F22"
+      },
+      {
+        "value": 114,
+        "name": "KC_F23"
+      },
+      {
+        "value": 115,
+        "name": "KC_F24"
       }
     ],
     "zmk": [
@@ -1120,11 +1169,6 @@
         "value": 210,
         "name": "MB2",
         "note": "right mouse click (ZMK behaviour encoding, confirmed on hardware)"
-      },
-      {
-        "value": 104,
-        "name": "KC_F13",
-        "note": "standard HID F13, NOT a mouse button (confirmed)"
       }
     ],
     "rgb": [
