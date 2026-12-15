@@ -1,0 +1,645 @@
+//! Keymap backup, verify, restore and snapshots.
+//!
+//! The JSON layout is compatible with the files written by the earlier Python
+//! tool (`layers`, `macro_slots`, `num_layers`, `matrix_rows`, `matrix_cols`,
+//! `timestamp`, `source`). New files add an optional `encoders` map.
+
+use crate::board::Board;
+use crate::board_def::BoardDef;
+use anyhow::{Context, Result, bail, ensure};
+use chrono::Local;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Rotation bindings of one layer: `[counter-clockwise, clockwise]` per knob.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EncoderLayer {
+    pub left: [u16; 2],
+    pub right: [u16; 2],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Backup {
+    /// `layers[layer][row][col]`
+    pub layers: Vec<Vec<Vec<u16>>>,
+    #[serde(default)]
+    pub macro_slots: Vec<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub num_layers: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matrix_rows: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matrix_cols: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Layer number -> knob bindings. Absent in files from the Python tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoders: Option<BTreeMap<u8, EncoderLayer>>,
+}
+
+/// Local time in the same shape Python's `datetime.isoformat()` produced.
+pub fn timestamp_now() -> String {
+    Local::now().format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
+}
+
+impl Backup {
+    pub fn load(path: &Path) -> Result<Backup> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        serde_json::from_str(&text).with_context(|| format!("parsing backup {}", path.display()))
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        let mut text = serde_json::to_string_pretty(self)?;
+        text.push('\n');
+        std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    }
+
+    /// Check the backup has the shape of `def` before it is used for writes.
+    pub fn check_shape(&self, def: &BoardDef) -> Result<()> {
+        ensure!(!self.layers.is_empty(), "backup has no layers");
+        for (l, layer) in self.layers.iter().enumerate().take(layer_limit(def)) {
+            ensure!(
+                layer.len() == usize::from(def.matrix.rows),
+                "backup layer {l} has {} rows, expected {}",
+                layer.len(),
+                def.matrix.rows
+            );
+            for (r, row) in layer.iter().enumerate() {
+                ensure!(
+                    row.len() == usize::from(def.matrix.cols),
+                    "backup layer {l} row {r} has {} cols, expected {}",
+                    row.len(),
+                    def.matrix.cols
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+fn layer_limit(def: &BoardDef) -> usize {
+    usize::from(def.layers.count)
+}
+
+/// Read the whole keymap (and the macro-slot row) from the board.
+pub fn read_keymap(board: &dyn Board, def: &BoardDef) -> Result<Backup> {
+    let reported = board.layer_count()?;
+    ensure!(
+        reported >= def.layers.count,
+        "board reports {reported} layers, definition expects {}",
+        def.layers.count
+    );
+    let mut layers = Vec::new();
+    for layer in 0..def.layers.count {
+        let mut matrix = Vec::new();
+        for row in 0..def.matrix.rows {
+            let mut cells = Vec::new();
+            for col in 0..def.matrix.cols {
+                cells.push(
+                    board
+                        .get_key(layer, row, col)
+                        .with_context(|| format!("reading L{layer} R{row} C{col}"))?,
+                );
+            }
+            matrix.push(cells);
+        }
+        layers.push(matrix);
+    }
+    let mut macro_slots = Vec::new();
+    for col in 0..def.matrix.macro_slots {
+        macro_slots.push(
+            board
+                .get_key(0, def.matrix.macro_row, col)
+                .with_context(|| format!("reading macro slot {col}"))?,
+        );
+    }
+    Ok(Backup {
+        layers,
+        macro_slots,
+        num_layers: Some(def.layers.count),
+        matrix_rows: Some(def.matrix.rows),
+        matrix_cols: Some(def.matrix.cols),
+        timestamp: None,
+        source: None,
+        encoders: None,
+    })
+}
+
+/// Read both knobs on every layer.
+pub fn read_encoders(board: &dyn Board, def: &BoardDef) -> Result<BTreeMap<u8, EncoderLayer>> {
+    let mut out = BTreeMap::new();
+    for layer in 0..def.layers.count {
+        let knob = |id: u8| -> Result<[u16; 2]> {
+            Ok([
+                board
+                    .get_encoder(layer, id, false)
+                    .with_context(|| format!("reading encoder {id} layer {layer} ccw"))?,
+                board
+                    .get_encoder(layer, id, true)
+                    .with_context(|| format!("reading encoder {id} layer {layer} cw"))?,
+            ])
+        };
+        out.insert(
+            layer,
+            EncoderLayer {
+                left: knob(def.encoders.left.id)?,
+                right: knob(def.encoders.right.id)?,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// Full read of the board: keymap, macro slots, encoders, timestamp.
+pub fn read_board(board: &dyn Board, def: &BoardDef, source: &str) -> Result<Backup> {
+    let mut data = read_keymap(board, def)?;
+    data.encoders = Some(read_encoders(board, def)?);
+    data.timestamp = Some(timestamp_now());
+    data.source = Some(source.to_owned());
+    Ok(data)
+}
+
+/// Default file name for `backup` without `-o`.
+pub fn default_backup_path() -> PathBuf {
+    PathBuf::from(format!(
+        "keymap-backup-{}.json",
+        Local::now().format("%Y-%m-%d")
+    ))
+}
+
+/// `$XDG_DATA_HOME/keychron-ultra8k/snapshots`, else
+/// `$HOME/.local/share/keychron-ultra8k/snapshots`.
+pub fn default_snapshot_dir() -> Result<PathBuf> {
+    let non_empty = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let base = match non_empty("XDG_DATA_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(non_empty("HOME").context("neither XDG_DATA_HOME nor HOME is set")?)
+            .join(".local/share"),
+    };
+    Ok(base.join("keychron-ultra8k").join("snapshots"))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotPhase {
+    Pre,
+    Post,
+}
+
+impl SnapshotPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SnapshotPhase::Pre => "pre",
+            SnapshotPhase::Post => "post",
+        }
+    }
+}
+
+pub fn snapshot_path(dir: &Path, phase: SnapshotPhase) -> PathBuf {
+    dir.join(format!(
+        "keymap-{}-{}.json",
+        Local::now().format("%Y%m%d-%H%M%S"),
+        phase.as_str()
+    ))
+}
+
+/// Write a full snapshot (keymap + encoders) of the current board state.
+pub fn snapshot(
+    board: &dyn Board,
+    def: &BoardDef,
+    phase: SnapshotPhase,
+    dir: &Path,
+    source: &str,
+) -> Result<PathBuf> {
+    let path = snapshot_path(dir, phase);
+    read_board(board, def, source)?.save(&path)?;
+    Ok(path)
+}
+
+/// Result of comparing a backup with the board.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VerifyReport {
+    pub mismatches: usize,
+    pub details: Vec<String>,
+}
+
+impl VerifyReport {
+    fn push(&mut self, detail: String) {
+        self.mismatches += 1;
+        self.details.push(detail);
+    }
+}
+
+fn expected_entries(backup: &Backup, def: &BoardDef) -> Vec<((u8, u8, u8), u16)> {
+    let mut out = Vec::new();
+    for (layer, matrix) in backup.layers.iter().enumerate().take(layer_limit(def)) {
+        for (row, cells) in matrix.iter().enumerate() {
+            for (col, value) in cells.iter().enumerate() {
+                out.push(((layer as u8, row as u8, col as u8), *value));
+            }
+        }
+    }
+    for (col, value) in backup
+        .macro_slots
+        .iter()
+        .enumerate()
+        .take(usize::from(def.matrix.macro_slots))
+    {
+        out.push(((0, def.matrix.macro_row, col as u8), *value));
+    }
+    out
+}
+
+fn describe(def: &BoardDef, (layer, row, col): (u8, u8, u8)) -> String {
+    if row == def.matrix.macro_row {
+        format!("macro slot {col}")
+    } else {
+        format!("L{layer} R{row} C{col}")
+    }
+}
+
+/// Compare keymap and macro slots (and the encoders, if `check_encoders` and
+/// the backup recorded them) against the board.
+pub fn verify(
+    board: &dyn Board,
+    def: &BoardDef,
+    backup: &Backup,
+    check_encoders: bool,
+) -> Result<VerifyReport> {
+    backup.check_shape(def)?;
+    let mut report = VerifyReport::default();
+    for (address, expected) in expected_entries(backup, def) {
+        match board.get_key(address.0, address.1, address.2) {
+            Ok(actual) if actual == expected => {}
+            Ok(actual) => report.push(format!(
+                "{}: expected {expected}, got {actual}",
+                describe(def, address)
+            )),
+            Err(e) => report.push(format!("{}: read error {e}", describe(def, address))),
+        }
+    }
+    if let (true, Some(encoders)) = (check_encoders, &backup.encoders) {
+        for (&layer, expected) in encoders.iter().filter(|(l, _)| **l < def.layers.count) {
+            for (label, id, want) in [
+                ("left", def.encoders.left.id, expected.left),
+                ("right", def.encoders.right.id, expected.right),
+            ] {
+                for (dir, clockwise, want) in [("ccw", false, want[0]), ("cw", true, want[1])] {
+                    match board.get_encoder(layer, id, clockwise) {
+                        Ok(got) if got == want => {}
+                        Ok(got) => report.push(format!(
+                            "encoder L{layer} {label} {dir}: expected {want}, got {got}"
+                        )),
+                        Err(e) => {
+                            report.push(format!("encoder L{layer} {label} {dir}: read error {e}"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(report)
+}
+
+/// What `restore` did (or, for a dry run, would do).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestoreReport {
+    pub dry_run: bool,
+    pub written: usize,
+    pub errors: Vec<String>,
+    /// Entries where the board differs from the backup before any write.
+    pub differing: Vec<String>,
+    /// Read-back comparison after writing (empty for a dry run).
+    pub readback: VerifyReport,
+}
+
+/// Write a backup's keymap and macro slots to the board, then read everything
+/// back. Encoders are never written: raw encoder writes do not take effect on
+/// this board. With `dry_run` nothing is written and `differing` lists the
+/// entries that would change.
+pub fn restore(
+    board: &dyn Board,
+    def: &BoardDef,
+    backup: &Backup,
+    dry_run: bool,
+) -> Result<RestoreReport> {
+    backup.check_shape(def)?;
+    let entries = expected_entries(backup, def);
+    let mut report = RestoreReport {
+        dry_run,
+        ..RestoreReport::default()
+    };
+    for &(address, value) in &entries {
+        match board.get_key(address.0, address.1, address.2) {
+            Ok(current) if current == value => {}
+            Ok(current) => report.differing.push(format!(
+                "{}: board {current}, backup {value}",
+                describe(def, address)
+            )),
+            Err(e) => report
+                .errors
+                .push(format!("{}: read error {e}", describe(def, address))),
+        }
+    }
+    if dry_run {
+        return Ok(report);
+    }
+    if !report.errors.is_empty() {
+        bail!(
+            "refusing to write: could not read the board first ({})",
+            report.errors[0]
+        );
+    }
+    for &(address, value) in &entries {
+        match board.set_key(address.0, address.1, address.2, value) {
+            Ok(()) => report.written += 1,
+            Err(e) => report
+                .errors
+                .push(format!("{}: {e}", describe(def, address))),
+        }
+    }
+    report.readback = verify(board, def, backup, false)?;
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeBoard;
+
+    fn def() -> BoardDef {
+        BoardDef::embedded().unwrap()
+    }
+
+    fn blank_backup(def: &BoardDef) -> Backup {
+        read_keymap(&FakeBoard::new(def), def).unwrap()
+    }
+
+    #[test]
+    fn read_keymap_shape_and_values() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 0, 1, 41);
+        let data = read_keymap(&board, &d).unwrap();
+        assert_eq!(data.layers[0][0][1], 41);
+        assert_eq!(data.layers.len(), 4);
+        assert_eq!(data.layers[0].len(), 6);
+        assert_eq!(data.layers[0][0].len(), 17);
+        assert_eq!(data.macro_slots.len(), 10);
+    }
+
+    #[test]
+    fn macro_slots_are_read_from_row_six() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 6, 3, 0x7703);
+        assert_eq!(read_keymap(&board, &d).unwrap().macro_slots[3], 0x7703);
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 0, 1, 41);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested/test-backup.json");
+        let data = read_board(&board, &d, "wired_usb").unwrap();
+        data.save(&path).unwrap();
+        let loaded = Backup::load(&path).unwrap();
+        assert_eq!(loaded, data);
+        assert_eq!(loaded.layers[0][0][1], 41);
+        assert!(loaded.timestamp.is_some());
+        assert_eq!(loaded.source.as_deref(), Some("wired_usb"));
+    }
+
+    #[test]
+    fn read_board_records_encoders_by_knob_id() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        // left knob = encoder 1, right knob = encoder 0
+        board.seed_encoder(2, 1, false, 170);
+        board.seed_encoder(2, 1, true, 169);
+        board.seed_encoder(2, 0, false, 200);
+        board.seed_encoder(2, 0, true, 201);
+        let data = read_board(&board, &d, "wired_usb").unwrap();
+        let enc = data.encoders.unwrap();
+        assert_eq!(enc.len(), 4);
+        assert_eq!(enc[&2].left, [170, 169]);
+        assert_eq!(enc[&2].right, [200, 201]);
+    }
+
+    #[test]
+    fn timestamp_shape_matches_python_isoformat() {
+        let t = timestamp_now();
+        // 2026-12-15T09:39:41.894742
+        assert_eq!(t.len(), 26);
+        assert_eq!(&t[10..11], "T");
+        assert_eq!(&t[19..20], ".");
+    }
+
+    #[test]
+    fn restore_dry_run_writes_nothing() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        data.layers[0][0][1] = 99;
+        let report = restore(&board, &d, &data, true).unwrap();
+        assert!(report.dry_run);
+        assert_eq!(report.written, 0);
+        assert_eq!(report.differing, vec!["L0 R0 C1: board 0, backup 99"]);
+        assert!(board.key_writes().is_empty());
+        assert_eq!(board.get_key(0, 0, 1).unwrap(), 0);
+    }
+
+    #[test]
+    fn restore_writes_everything_and_reads_back() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        data.layers[0][0][1] = 99;
+        data.macro_slots[2] = 0x7702;
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert_eq!(report.written, 4 * 6 * 17 + 10);
+        assert!(report.errors.is_empty());
+        assert_eq!(report.readback.mismatches, 0);
+        assert_eq!(board.get_key(0, 0, 1).unwrap(), 99);
+        assert_eq!(board.get_key(0, 6, 2).unwrap(), 0x7702);
+        assert_eq!(board.encoder_write_count(), 0);
+    }
+
+    #[test]
+    fn restore_reports_readback_mismatch() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.ignore_writes_at(2, 3, 4);
+        let mut data = blank_backup(&d);
+        data.layers[2][3][4] = 77;
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert!(report.errors.is_empty());
+        assert_eq!(report.readback.mismatches, 1);
+        assert_eq!(
+            report.readback.details,
+            vec!["L2 R3 C4: expected 77, got 0"]
+        );
+    }
+
+    #[test]
+    fn restore_collects_write_errors() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.fail_writes_at(1, 1, 1);
+        let mut data = blank_backup(&d);
+        data.layers[1][1][1] = 5;
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(report.written, 4 * 6 * 17 + 10 - 1);
+        assert_eq!(report.readback.mismatches, 1);
+    }
+
+    #[test]
+    fn restore_rejects_wrong_shape_before_writing() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        data.layers[1][2].pop();
+        assert!(restore(&board, &d, &data, false).is_err());
+        assert!(board.key_writes().is_empty());
+    }
+
+    #[test]
+    fn restore_accepts_minimal_python_style_file() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let text = format!(
+            r#"{{"layers": {}, "macro_slots": [0,0,0,0,0,0,0,0,0,0]}}"#,
+            serde_json::to_string(&blank_backup(&d).layers).unwrap()
+        );
+        let data: Backup = serde_json::from_str(&text).unwrap();
+        assert!(data.timestamp.is_none() && data.encoders.is_none());
+        assert_eq!(
+            restore(&board, &d, &data, false).unwrap().written,
+            4 * 102 + 10
+        );
+    }
+
+    #[test]
+    fn verify_match_and_mismatch() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 0, 1, 41);
+        let mut data = blank_backup(&d);
+        data.layers[0][0][1] = 41;
+        assert_eq!(verify(&board, &d, &data, true).unwrap().mismatches, 0);
+        data.layers[0][0][1] = 99;
+        let report = verify(&board, &d, &data, true).unwrap();
+        assert_eq!(report.mismatches, 1);
+        assert_eq!(report.details, vec!["L0 R0 C1: expected 99, got 41"]);
+    }
+
+    #[test]
+    fn verify_checks_macro_slots_and_encoders() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_encoder(3, 0, true, 7);
+        let mut data = read_board(&board, &d, "x").unwrap();
+        assert_eq!(verify(&board, &d, &data, true).unwrap().mismatches, 0);
+        board.seed_key(0, 6, 0, 0x7700);
+        board.seed_encoder(3, 0, true, 8);
+        let report = verify(&board, &d, &data, true).unwrap();
+        assert_eq!(report.mismatches, 2);
+        assert!(report.details.iter().any(|x| x.starts_with("macro slot 0")));
+        assert!(
+            report
+                .details
+                .iter()
+                .any(|x| x.contains("encoder L3 right cw"))
+        );
+        // encoder checking can be switched off, and absent encoders are skipped
+        assert_eq!(verify(&board, &d, &data, false).unwrap().mismatches, 1);
+        data.encoders = None;
+        assert_eq!(verify(&board, &d, &data, true).unwrap().mismatches, 1);
+    }
+
+    #[test]
+    fn snapshot_path_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let pre = snapshot_path(dir.path(), SnapshotPhase::Pre);
+        let post = snapshot_path(dir.path(), SnapshotPhase::Post);
+        assert_eq!(pre.parent().unwrap(), dir.path());
+        assert!(
+            pre.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .ends_with("-pre.json")
+        );
+        assert!(
+            post.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .ends_with("-post.json")
+        );
+    }
+
+    #[test]
+    fn snapshot_writes_file_with_encoders() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 0, 1, 41);
+        let dir = tempfile::tempdir().unwrap();
+        let path = snapshot(&board, &d, SnapshotPhase::Pre, dir.path(), "wired_usb").unwrap();
+        assert!(path.exists());
+        let data = Backup::load(&path).unwrap();
+        assert_eq!(data.layers[0][0][1], 41);
+        assert!(data.encoders.is_some());
+    }
+
+    #[test]
+    fn default_snapshot_dir_ends_with_app_path() {
+        // The environment is process-global, so only the fixed tail is checked.
+        let dir = default_snapshot_dir().unwrap();
+        assert!(dir.ends_with("keychron-ultra8k/snapshots"));
+    }
+
+    const EXAMPLE: &str = include_str!("../tests/fixtures/example-backup.json");
+
+    #[test]
+    fn example_backup_loads_and_round_trips() {
+        let original: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        let data: Backup = serde_json::from_str(EXAMPLE).unwrap();
+        assert_eq!(data.layers.len(), 4);
+        assert_eq!(data.macro_slots.len(), 10);
+        assert_eq!(data.num_layers, Some(4));
+        assert!(data.encoders.is_none());
+        data.check_shape(&def()).unwrap();
+        let rewritten = serde_json::to_string_pretty(&data).unwrap();
+        let again: serde_json::Value = serde_json::from_str(&rewritten).unwrap();
+        assert_eq!(again, original);
+        let reloaded: Backup = serde_json::from_str(&rewritten).unwrap();
+        assert_eq!(reloaded, data);
+    }
+
+    #[test]
+    fn encoders_field_round_trips() {
+        let d = def();
+        let mut data = blank_backup(&d);
+        data.encoders = Some(BTreeMap::from([(
+            2,
+            EncoderLayer {
+                left: [170, 169],
+                right: [1, 2],
+            },
+        )]));
+        let text = serde_json::to_string(&data).unwrap();
+        assert!(text.contains(r#""encoders":{"2":{"left":[170,169],"right":[1,2]}}"#));
+        assert_eq!(serde_json::from_str::<Backup>(&text).unwrap(), data);
+    }
+}
