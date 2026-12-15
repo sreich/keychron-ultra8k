@@ -54,8 +54,9 @@ We keep our own schema as the source of truth because it carries things VIA JSON
 - ZMK and Keychron keycode names and the structured encodings above,
 - findings such as "encoder writes do not take effect".
 
-A VIA-JSON export of this definition (so VIA-based tools could be pointed at the board)
-is a documented TODO, not part of this tool.
+This tool does not export VIA JSON. A minimal, hand-written VIA definition for vitaly
+(`-m`) is in [`contrib/vitaly/q11-ultra-8k-via.json`](../contrib/vitaly/q11-ultra-8k-via.json);
+it is not generated from this file and may lag it. See [vitaly.md](vitaly.md).
 
 ## Writing a definition for another board
 
