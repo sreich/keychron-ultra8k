@@ -87,7 +87,7 @@ impl FakeBoard {
     }
 }
 
-fn slot<'a>(s: &'a mut State, layer: u8, row: u8, col: u8) -> Result<&'a mut u16> {
+fn slot(s: &mut State, layer: u8, row: u8, col: u8) -> Result<&mut u16> {
     if row == s.macro_row {
         match s.macro_slots.get_mut(usize::from(col)) {
             Some(v) => Ok(v),
