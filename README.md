@@ -90,8 +90,8 @@ keychron-ultra8k docs --live -o bindings.md   # generate the bindings document
 
 ## Commands
 
-Global options: `--pid 0x12b0`, `--board FILE`. `set` and `restore` print a
-`Device: VID:PID (role)` line first.
+Global options: `--pid 0x12b0`, `--board FILE`, `--color auto|always|never`. `set` and
+`restore` print a `Device: VID:PID (role)` line first.
 
 | Command | What it does |
 | --- | --- |
@@ -112,6 +112,20 @@ Global options: `--pid 0x12b0`, `--board FILE`. `set` and `restore` print a
 Keycodes are decimal or `0x` hex. Backups keep the format of this tool's earlier Python
 version (`layers`, `macro_slots`, `num_layers`, `matrix_rows`, `matrix_cols`,
 `timestamp`, `source`) plus an optional `encoders` map.
+
+## Output
+
+Terminal output is for humans: tables, an aligned keyboard grid for `layout`, and colour
+(green `OK`, red mismatches and errors, yellow warnings, dimmed notes). `--color` takes
+`auto` (the default: colour only on a terminal; `NO_COLOR` turns it off and
+`CLICOLOR_FORCE` forces it), `always` or `never`. Piped output has no escape codes.
+Tables use the terminal width when stdout is a terminal.
+
+Files the tool writes (backup and snapshot JSON, the `docs -o` markdown) are never
+coloured or reformatted. The JSON backup and the markdown document are the stable
+formats to script against; the layout of the terminal output may change. Errors go to
+stderr with a red `error:` label when stderr is a terminal. A closed pipe
+(`layout | head`) ends the program quietly.
 
 ## Safety model
 
@@ -138,7 +152,7 @@ Details and the test that enforces this: [docs/architecture.md](docs/architectur
 cargo test
 ```
 
-117 tests (unit, parity with the earlier tool's output, a source-scan safety test and a
+137 tests (unit, parity with the earlier tool's output, a source-scan safety test and a
 CLI smoke test). None needs hardware; the logic runs against an in-memory fake board.
 
 ## Repository layout
@@ -184,11 +198,13 @@ Checked 2026-12-15.
 
 | Tool | Licence | Keyboard keymap CLI | Covers Q11 Ultra 8K | Named keys | Backup/restore | Docs gen |
 | --- | --- | --- | --- | --- | --- | --- |
-| [vitaly](https://github.com/bskaplou/vitaly) | MIT | yes (generic VIA/Vial) | no entry for `3434:12b0` | no | no snapshots | no |
-| [keychronctl](https://github.com/impact112/keychronctl) | GPL-3.0 | keymap code present, no CLI command reaches it | mouse path verified; keyboard not reached | no | no | no |
-| [CaseyRo/keychron-q11](https://github.com/CaseyRo/keychron-q11) | MIT | no (macOS lighting and polling shell scripts, archived) | lighting only | no | no | no |
-| Keychron Launcher (web app) | n/a | no (GUI only) | yes | n/a | export only | no |
+| [vitaly](https://github.com/bskaplou/vitaly) | MIT | yes (VIA/Vial): keys, layers, encoders (read and write), macros, combos, tap dances, key overrides, RGB | not out of the box: a VIA-only keyboard needs a VIA definition (downloaded from the-via/keyboards, or `-m FILE`) and there is no entry for `3434:12b0`; not tested on this board, not with `-m` either | QMK keycode names and aliases, not this board's physical key names | `save`/`load` of the whole configuration to a file (Vial `.vil` format); no pre/post snapshots; not tested on this board | no |
+| [keychronctl](https://github.com/impact112/keychronctl) | GPL-3.0 | its README lists keyboard keymap, macro and encoder code as implemented and unit-tested but not yet validated on hardware; as we read its CLI on 2026-12-15, no subcommand reaches it (the subcommands cover mouse settings, lighting, profiles and definitions) | its README reports live checks on a Keychron M6 mouse via the Link-KM receiver; no keyboard check reported | no | no | no |
+| [CaseyRo/keychron-q11](https://github.com/CaseyRo/keychron-q11) | MIT | no (macOS host automation: key actions, backlight, polling rate; not a keymap tool) | yes, but lighting and polling rate only | no | no | no |
+| Keychron Launcher (web app) | n/a | no (GUI only) | yes | n/a | not checked in this review | not checked |
 | [VIA](https://usevia.app) / [the-via/keyboards](https://github.com/the-via/keyboards) | n/a | no (GUI) | no Ultra 8K/ZMK entry found | n/a | n/a | no |
 
 The gap: a scriptable Linux CLI for this specific board with safe backup/restore, named
-keys and documented matrix, keycode and encoder findings.
+keys and documented matrix, keycode and encoder findings. For boards it supports,
+vitaly is the better general tool: it covers far more of the VIA/Vial feature set than
+this one.

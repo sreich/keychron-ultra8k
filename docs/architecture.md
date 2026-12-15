@@ -7,6 +7,8 @@ fake in tests.
 ```mermaid
 flowchart TD
     main[main.rs] --> cli[cli: arguments and dispatch]
+    main --> ui[ui: colour, tables, aligned blocks]
+    commands --> ui
     cli --> device[device: find and open the keyboard]
     cli --> commands[commands: scan info get set find backup restore docs macro]
     commands --> backup[backup: backup, verify, restore, snapshots]
@@ -31,22 +33,53 @@ Line counts are `wc -l` of the file, including its unit tests.
 
 | File | Lines | Responsibility |
 | --- | ---: | --- |
-| `src/main.rs` | 18 | Parses arguments, runs the command, maps errors to the exit code. |
-| `src/cli.rs` | 533 | clap definition of every command and the dispatch to `commands`. |
-| `src/commands.rs` | 882 | One function per command; takes a `Board` and a writer, so tests capture the output. |
-| `src/backup.rs` | 841 | Backup file format, verify, restore (diff-only writes), pre/post snapshots. |
+| `src/main.rs` | 38 | Parses arguments, wraps stdout/stderr for `--color`, runs the command, maps errors to the exit code (a closed pipe is not an error). |
+| `src/cli.rs` | 552 | clap definition of every command and the dispatch to `commands`. |
+| `src/commands.rs` | 1334 | One function per command; takes a `Board` and a writer, so tests capture the output. Writes styled text; files are written elsewhere and never styled. |
+| `src/backup.rs` | 938 | Backup file format, verify, restore (diff-only writes), pre/post snapshots. |
 | `src/bindings.rs` | 339 | Renders a backup as the "what is bound where" markdown. |
+| `src/ui.rs` | 125 | Output styles, tables (`comfy-table`), aligned key/value blocks; escape codes are decided by `main` (`anstream`). |
 | `src/macros.rs` | 265 | Decodes the macro buffer; read-only. |
 | `src/keycodes.rs` | 220 | Keycode decode (basic, layer-tap, mod-tap, macro, custom) and name search. |
 | `src/board.rs` | 53 | The `Board` trait and its `KeyboardApi` implementation. |
-| `src/device.rs` | 150 | Scans for devices, picks the PID, refuses devices not in the board definition. |
+| `src/device.rs` | 239 | Scans for devices, builds the `scan` rows, picks the PID, refuses devices not in the board definition. |
 | `src/board_def.rs` | 618 | Loads and validates the board definition; key names, gaps, encoders. |
 | `src/fake.rs` | 172 | In-memory `Board` (compiled for tests or `--features fake`). |
-| `src/lib.rs` | 13 | Module list. |
+| `src/lib.rs` | 14 | Module list. |
 | `boards/q11-ultra-8k.json` | 1282 | The board definition, embedded in the binary. |
 | `tests/safety.rs` | 141 | Source scan that keeps destructive VIA operations unreachable. |
 | `tests/parity.rs` | 102 | Generated bindings match rows from the earlier Python tool. |
-| `tests/cli_smoke.rs` | 52 | Runs the built binary for commands that need no keyboard. |
+| `tests/cli_smoke.rs` | 200 | Runs the built binary for commands that need no keyboard. |
+
+## Output
+
+Commands write styled text (escape codes from `anstyle`) to the writer they are given and
+know nothing about terminals. `main` wraps stdout and stderr in `anstream::AutoStream`,
+which strips the codes unless colour is wanted: `--color always` keeps them, `--color
+never` strips them, and `auto` keeps them only on a terminal, honouring `NO_COLOR` and
+`CLICOLOR_FORCE`. Tests capture a `Vec<u8>` and compare the text with the codes removed
+(`ui::strip`); other tests assert the codes are there. Tables are `comfy-table` with
+dynamic width, which uses the terminal width only when stdout is a terminal. Backups,
+snapshots and the `docs -o` file are written by `backup.rs` and `bindings.rs` and never
+pass through `ui`.
+
+## Dependencies
+
+| Crate | Why |
+| --- | --- |
+| `anyhow` | Error type with context for the CLI. |
+| `clap` (derive) | Argument parsing. |
+| `chrono` (clock only) | Local time for timestamps and default file names; no time zone database. |
+| `qmk-via-api` | The VIA transport (raw HID); reached only through `board.rs` and `device.rs`. |
+| `serde`, `serde_json` | Backup and board-definition JSON. |
+| `anstream`, `anstyle` | Colour: styles, and stripping or passing the codes by `--color`, `NO_COLOR`, `CLICOLOR_FORCE`, TTY. Both are already pulled in by `clap`. |
+| `comfy-table` (`custom_styling`) | Tables with ANSI-aware width and wrapping. |
+| `tempfile` (dev) | Temporary directories in tests. |
+
+Keycode names come from `boards/q11-ultra-8k.json`, not from `qmk-via-api`'s QMK
+`Keycode` table, because this board runs ZMK and has values that are not QMK keycodes
+(such as `MB1` and `MB2`). Using the QMK table as a fallback for unnamed values is a
+possible later step, not done.
 
 ## Safety layering
 
