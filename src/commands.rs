@@ -104,7 +104,20 @@ pub struct SetRequest {
     pub keycode: u16,
     pub target: KeyTarget,
     pub yes: bool,
+    /// Allow writing to gap cells and the macro-slot row.
+    pub force: bool,
     pub snapshots: SnapshotPolicy,
+}
+
+/// Why a matrix cell is not an ordinary key position, if it is not.
+fn unusual_cell(def: &BoardDef, row: u8, col: u8) -> Option<&'static str> {
+    if row == def.matrix.macro_row {
+        Some("in the macro-slot row (reads KC_NO and is probably out of range)")
+    } else if def.is_gap(row, col) {
+        Some("a gap cell with no known switch")
+    } else {
+        None
+    }
 }
 
 /// Write one key: show current/new, require `--yes`, snapshot, write, read
@@ -127,6 +140,12 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
         req.keycode,
         def.decode(req.keycode)
     )?;
+    if let Some(reason) = unusual_cell(def, row, col) {
+        writeln!(out, "Warning: row {row}, col {col} is {reason}.")?;
+        if !req.force {
+            bail!("refusing to write there without --force");
+        }
+    }
     if !req.yes {
         writeln!(out, "Run with --yes to confirm the write.")?;
         return Ok(());
@@ -135,7 +154,17 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
     board
         .set_key(req.layer, row, col, req.keycode)
         .context("write failed")?;
-    let actual = board.get_key(req.layer, row, col)?;
+    let actual = match board.get_key(req.layer, row, col) {
+        Ok(value) => value,
+        Err(e) => {
+            writeln!(out, "Read-back after the write failed: {e}")?;
+            // Best effort: record whatever state the board is in.
+            if let Err(snap) = req.snapshots.take(board, def, SnapshotPhase::Post, out) {
+                writeln!(out, "Post-snapshot also failed: {snap:#}")?;
+            }
+            return Err(e.context("reading back after the write"));
+        }
+    };
     let verified = actual == req.keycode;
     if verified {
         writeln!(out, "Write verified: OK")?;
@@ -486,6 +515,7 @@ mod tests {
             keycode: 71,
             target: KeyTarget::Name("ins".into()),
             yes,
+            force: false,
             snapshots: snaps,
         }
     }
@@ -571,6 +601,19 @@ mod tests {
     }
 
     #[test]
+    fn set_takes_a_post_snapshot_even_when_the_readback_errors() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.fail_next_read_after_write_at(2, 0, 14);
+        let dir = tempfile::tempdir().unwrap();
+        let (r, text) = run(|o| set(&board, &d, &set_req(&d, true, policy(dir.path(), true)), o));
+        assert!(r.is_err());
+        assert!(text.contains("Read-back after the write failed"), "{text}");
+        assert!(text.contains("Post-snapshot:"), "{text}");
+        assert_eq!(snapshot_names(dir.path()).len(), 2);
+    }
+
+    #[test]
     fn set_aborts_before_writing_when_the_pre_snapshot_fails() {
         let d = def();
         let board = FakeBoard::new(&d);
@@ -580,6 +623,29 @@ mod tests {
         let (r, _) = run(|o| set(&board, &d, &set_req(&d, true, policy(&blocker, true)), o));
         assert!(r.is_err());
         assert!(board.key_writes().is_empty());
+    }
+
+    #[test]
+    fn set_refuses_gap_and_macro_row_cells_without_force() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        for (done, (row, col, what)) in [(1, 15, "gap cell"), (6, 0, "macro-slot row")]
+            .into_iter()
+            .enumerate()
+        {
+            let mut req = set_req(&d, true, policy(dir.path(), false));
+            req.target = KeyTarget::Position(row, col);
+            let (r, text) = run(|o| set(&board, &d, &req, o));
+            assert!(r.is_err());
+            assert!(text.contains("Warning:") && text.contains(what), "{text}");
+            assert_eq!(board.key_writes().len(), done);
+            req.force = true;
+            let (r, text) = run(|o| set(&board, &d, &req, o));
+            r.unwrap();
+            assert!(text.contains("Warning:"), "{text}");
+        }
+        assert_eq!(board.key_writes().len(), 2);
     }
 
     #[test]

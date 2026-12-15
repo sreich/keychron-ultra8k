@@ -2,11 +2,16 @@
 name = "keychron-ultra8k"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 description = "Read, back up, restore and document the keymap of the Keychron Q11 Ultra 8K over VIA"
 license = "GPL-3.0-only"
 readme = "README.md"
 keywords = ["keychron", "via", "keyboard", "qmk", "zmk"]
 categories = ["command-line-utilities", "hardware-support"]
+
+[features]
+# In-memory fake board for tests; not part of the normal build.
+fake = []
 
 [dependencies]
 anyhow = "1"

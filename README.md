@@ -96,6 +96,8 @@ do not change what the knob sends on this keyboard (see
 
 - Every write needs `--yes`. Without it `set` and `restore` only describe what they
   would do (`restore --dry-run` lists the differing entries).
+- `set` warns about gap cells (no known switch) and the macro-slot row, and refuses to
+  write there unless you also pass `--force`.
 - Every write takes a **pre** and a **post** snapshot (a full backup including the knob
   bindings) in `$XDG_DATA_HOME/keychron-ultra8k/snapshots`
   (`~/.local/share/keychron-ultra8k/snapshots`). Change it with `--snapshot-dir DIR`;

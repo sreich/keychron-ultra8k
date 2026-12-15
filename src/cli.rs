@@ -162,6 +162,9 @@ pub struct SetArgs {
     /// Confirm the write
     #[arg(long)]
     pub yes: bool,
+    /// Also allow writing to gap cells and the macro-slot row (warned about)
+    #[arg(long)]
+    pub force: bool,
     #[command(flatten)]
     pub snapshots: SnapshotArgs,
 }
@@ -320,6 +323,7 @@ pub fn dispatch_connected(
                 keycode: args.keycode,
                 target: args.target(),
                 yes: args.yes,
+                force: args.force,
                 snapshots: snapshot_policy(&args.snapshots, source)?,
             },
             out,
@@ -423,6 +427,17 @@ mod tests {
             panic!()
         };
         assert_eq!((a.layer, a.keycode, a.yes), (2, 71, true));
+    }
+
+    #[test]
+    fn set_force_flag_parses() {
+        let Command::Set(a) = parse(&["set", "2", "71", "1", "15", "--force"])
+            .unwrap()
+            .command
+        else {
+            panic!();
+        };
+        assert!(a.force && !a.yes);
     }
 
     #[test]

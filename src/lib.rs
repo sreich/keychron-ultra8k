@@ -7,6 +7,7 @@ pub mod board_def;
 pub mod cli;
 pub mod commands;
 pub mod device;
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod keycodes;
 pub mod macros;

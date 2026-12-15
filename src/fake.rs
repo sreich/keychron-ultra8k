@@ -20,6 +20,9 @@ struct State {
     ignored: HashSet<Address>,
     /// Writes here return an error.
     failing: HashSet<Address>,
+    /// After a write here, the next read of the address fails once.
+    fail_read_after_write: HashSet<Address>,
+    armed_read_failures: HashSet<Address>,
 }
 
 pub struct FakeBoard {
@@ -43,6 +46,8 @@ impl FakeBoard {
                 macro_count: def.matrix.macro_slots,
                 ignored: HashSet::new(),
                 failing: HashSet::new(),
+                fail_read_after_write: HashSet::new(),
+                armed_read_failures: HashSet::new(),
             }),
         }
     }
@@ -77,6 +82,14 @@ impl FakeBoard {
         self.state.borrow_mut().failing.insert((layer, row, col));
     }
 
+    /// After a write to this address, the next read of it returns an error.
+    pub fn fail_next_read_after_write_at(&self, layer: u8, row: u8, col: u8) {
+        self.state
+            .borrow_mut()
+            .fail_read_after_write
+            .insert((layer, row, col));
+    }
+
     /// Every `set_key` call so far, in order.
     pub fn key_writes(&self) -> Vec<(u8, u8, u8, u16)> {
         self.state.borrow().key_writes.clone()
@@ -108,7 +121,11 @@ fn slot(s: &mut State, layer: u8, row: u8, col: u8) -> Result<&mut u16> {
 
 impl Board for FakeBoard {
     fn get_key(&self, layer: u8, row: u8, col: u8) -> Result<u16> {
-        Ok(*slot(&mut self.state.borrow_mut(), layer, row, col)?)
+        let mut s = self.state.borrow_mut();
+        if s.armed_read_failures.remove(&(layer, row, col)) {
+            bail!("fake board: injected read failure at {layer}/{row}/{col}");
+        }
+        Ok(*slot(&mut s, layer, row, col)?)
     }
 
     fn set_key(&self, layer: u8, row: u8, col: u8, keycode: u16) -> Result<()> {
@@ -118,6 +135,9 @@ impl Board for FakeBoard {
             bail!("fake board: injected write failure at {layer}/{row}/{col}");
         }
         s.key_writes.push((layer, row, col, keycode));
+        if s.fail_read_after_write.contains(&address) {
+            s.armed_read_failures.insert(address);
+        }
         if s.ignored.contains(&address) {
             return Ok(());
         }

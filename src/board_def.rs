@@ -270,6 +270,21 @@ impl BoardDef {
         index.mod_tap = parse_u16(&raw.encodings.mod_tap.prefix)?;
         index.macro_range = parse_range(&raw.encodings.macro_range.range)?;
         index.custom_range = parse_range(&raw.encodings.keychron_custom.range)?;
+        ensure!(
+            !raw.products.is_empty(),
+            "board definition lists no products"
+        );
+        ensure!(raw.layers.count > 0, "layers.count must be at least 1");
+        ensure!(
+            raw.matrix.macro_slots > 0,
+            "matrix.macro_slots must be at least 1"
+        );
+        ensure!(
+            raw.matrix.macro_row >= raw.matrix.rows,
+            "matrix.macro_row ({}) must be outside the key matrix (rows 0-{})",
+            raw.matrix.macro_row,
+            raw.matrix.rows.saturating_sub(1)
+        );
         let vendor_id = parse_u16(&raw.vendor_id)?;
         let layers = LayerInfo {
             count: raw.layers.count,
@@ -565,6 +580,34 @@ mod tests {
         assert!(d.check_address(0, 6, 10).is_err());
         assert!(d.check_address(0, 7, 0).is_err());
         assert!(d.check_address(0, 0, 17).is_err());
+    }
+
+    fn with_replaced(from: &str, to: &str) -> Result<BoardDef> {
+        assert!(EMBEDDED_BOARD.contains(from), "{from}");
+        BoardDef::parse(&EMBEDDED_BOARD.replacen(from, to, 1))
+    }
+
+    #[test]
+    fn rejects_zero_layers_zero_macro_slots_and_no_products() {
+        let err = with_replaced("\"count\": 4", "\"count\": 0").unwrap_err();
+        assert!(err.to_string().contains("layers.count"), "{err}");
+        let err = with_replaced("\"macro_slots\": 10", "\"macro_slots\": 0").unwrap_err();
+        assert!(err.to_string().contains("macro_slots"), "{err}");
+        let start = EMBEDDED_BOARD.find("\"products\": [").unwrap();
+        let end = start + EMBEDDED_BOARD[start..].find("],").unwrap() + 1;
+        let text = format!(
+            "{}\"products\": []{}",
+            &EMBEDDED_BOARD[..start],
+            &EMBEDDED_BOARD[end..]
+        );
+        let err = BoardDef::parse(&text).unwrap_err();
+        assert!(err.to_string().contains("no products"), "{err}");
+    }
+
+    #[test]
+    fn rejects_macro_row_inside_the_key_matrix() {
+        let err = with_replaced("\"macro_row\": 6", "\"macro_row\": 5").unwrap_err();
+        assert!(err.to_string().contains("macro_row"), "{err}");
     }
 
     #[test]

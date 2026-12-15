@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-const FORBIDDEN: [&str; 11] = [
+const FORBIDDEN: [&str; 22] = [
     "reset_eeprom",
     "jump_to_bootloader",
     "reset_macros",
@@ -18,6 +18,31 @@ const FORBIDDEN: [&str; 11] = [
     "hid_command",
     "hid_send",
     "ViaCommandId",
+    "write_raw_matrix",
+    "set_keyboard_value",
+    "set_custom_menu_value",
+    "save_custom_menu",
+    "save_lighting",
+    "set_encoder_value",
+    "set_backlight_",
+    "set_rgblight_",
+    "set_rgb_matrix_",
+    "set_led_matrix_",
+    "set_audio_",
+];
+
+/// The only `KeyboardApi::` items the tool may name, and only in these files.
+const API_FILES: [&str; 2] = ["board.rs", "device.rs"];
+const API_ALLOWED: [&str; 9] = [
+    "new",
+    "from_device",
+    "get_key",
+    "set_key",
+    "get_layer_count",
+    "get_protocol_version",
+    "get_encoder_value",
+    "get_macro_bytes",
+    "get_macro_count",
 ];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -54,6 +79,35 @@ fn source_never_names_destructive_via_operations() {
     assert!(
         hits.is_empty(),
         "forbidden operations referenced:\n{}",
+        hits.join("\n")
+    );
+}
+
+#[test]
+fn keyboard_api_is_only_used_for_the_allowed_calls_in_two_files() {
+    let mut files = Vec::new();
+    rust_files(Path::new("src"), &mut files);
+    let mut hits = Vec::new();
+    for file in files {
+        let name = file.file_name().unwrap().to_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&file).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            for (at, _) in line.match_indices("KeyboardApi::") {
+                let item: String = line[at + "KeyboardApi::".len()..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                let allowed =
+                    API_FILES.contains(&name.as_str()) && API_ALLOWED.contains(&item.as_str());
+                if !allowed {
+                    hits.push(format!("{}:{}: KeyboardApi::{item}", file.display(), n + 1));
+                }
+            }
+        }
+    }
+    assert!(
+        hits.is_empty(),
+        "unexpected KeyboardApi use:\n{}",
         hits.join("\n")
     );
 }
