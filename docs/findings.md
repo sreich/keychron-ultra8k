@@ -20,8 +20,10 @@ Everything here was measured on one Q11 Ultra 8K (wired, USB `3434:12b0`, VIA pr
   them.
 - The OS switch selects between two layer pairs: layers 0/1 (Mac position: base + Fn)
   and layers 2/3 (Windows position: base + Fn). This tool treats **layer 2 as primary**
-  and **layer 3 as the Fn layer**; the Fn layer is entered with a layer-tap on the
-  `fn_left` key.
+  and **layer 3 as the Fn layer**.
+- Example keymap (`tests/fixtures/example-backup.json`, one user's keymap, not a stock
+  layout): there, layer 3 is entered with `LT(3, KC_SPACE)` on `fn_left` of layer 2, and
+  `fn_left` on layer 0 reads `0x7E09`.
 - 91 matrix cells carry a physical key (89 keys + 2 knob clicks); 11 cells are gaps.
 
 ## Matrix map
@@ -70,7 +72,7 @@ them). Standard keys use plain QMK/HID usage values (4 = `KC_A` ... 231 =
 | Shifted `LSFT(kc)` | `0x0200 \| kc`, e.g. `LSFT(KC_GRAVE)` = `0x0235` | Recorded in the board definition; decode does not name it (shows as `UNKNOWN`) |
 | `MACRO(n)` | `0x7700 + n` | Confirmed for the range; see [macros.md](macros.md) |
 | RGB block | `0x7820`-`0x782A`: `RGB_TOG`, `RGB_MOD`, `RGB_RMOD`, `RGB_HUI`, `RGB_HUD`, `RGB_SAI`, `RGB_SAD`, `RGB_VAI`, `RGB_VAD`, `RGB_SPI`, `RGB_SPD` | Seen on the board |
-| Keychron custom | `0x7E00`-`0x7E1F` | Keychron-specific, undecoded. A Mac-layer Fn key read `0x7E09` before it was rebound. |
+| Keychron custom | `0x7E00`-`0x7E1F` | Keychron-specific, undecoded. `fn_left` on layer 0 reads `0x7E09` in the example keymap (`tests/fixtures/example-backup.json`). |
 
 ## Knobs (rotary encoders)
 
@@ -104,7 +106,7 @@ them). Standard keys use plain QMK/HID usage values (4 = `KC_A` ... 231 =
 | Cause | Not confirmed; a charging-path or ground-loop glitch between the halves is suspected. |
 | Avoid | Do not charge the right half while the board is wired to the computer. Charge with the computer cable unplugged. |
 
-Software that reacts to key events (hotkeys, dictation toggles) will amplify an episode;
+Software that reacts to key events (hotkeys, input-method or voice-input toggles) will amplify an episode;
 unplug first, investigate after. If it persists without a charge cable, try a different
 USB port or hub and check Keychron's firmware release notes.
 

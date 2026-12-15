@@ -30,10 +30,10 @@
     "primary": 2,
     "fn": 3,
     "roles": {
-      "0": "mac base (selected by the OS switch in Mac position)",
+      "0": "mac base (OS switch in Mac position)",
       "1": "mac fn",
-      "2": "win base (primary)",
-      "3": "win fn (LT(3, Space) on fn_left)"
+      "2": "win base (OS switch in Windows position; primary)",
+      "3": "win fn"
     }
   },
   "keys": [
@@ -1194,7 +1194,7 @@
     },
     "keychron_custom": {
       "range": "0x7e00-0x7e1f",
-      "note": "Keychron-specific, undecoded (fn_left on layer 0 reads 0x7e09)"
+      "note": "Keychron-specific, undecoded (fn_left on layer 0 reads 0x7e09 in tests/fixtures/example-backup.json)"
     },
     "shifted": {
       "prefix": "0x0200",
