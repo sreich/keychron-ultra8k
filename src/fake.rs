@@ -15,7 +15,7 @@ struct State {
     encoders: HashMap<(u8, u8, bool), u16>,
     macro_bytes: Vec<u8>,
     key_writes: Vec<(u8, u8, u8, u16)>,
-    encoder_writes: usize,
+    macro_count: u8,
     /// Writes here succeed but do not change the stored value.
     ignored: HashSet<Address>,
     /// Writes here return an error.
@@ -40,7 +40,7 @@ impl FakeBoard {
                 encoders: HashMap::new(),
                 macro_bytes: Vec::new(),
                 key_writes: Vec::new(),
-                encoder_writes: 0,
+                macro_count: def.matrix.macro_slots,
                 ignored: HashSet::new(),
                 failing: HashSet::new(),
             }),
@@ -82,8 +82,8 @@ impl FakeBoard {
         self.state.borrow().key_writes.clone()
     }
 
-    pub fn encoder_write_count(&self) -> usize {
-        self.state.borrow().encoder_writes
+    pub fn seed_macro_count(&self, count: u8) {
+        self.state.borrow_mut().macro_count = count;
     }
 }
 
@@ -142,14 +142,11 @@ impl Board for FakeBoard {
             .unwrap_or(&0))
     }
 
-    fn set_encoder(&self, layer: u8, id: u8, clockwise: bool, keycode: u16) -> Result<()> {
-        let mut s = self.state.borrow_mut();
-        s.encoder_writes += 1;
-        s.encoders.insert((layer, id, clockwise), keycode);
-        Ok(())
-    }
-
     fn macro_bytes(&self) -> Result<Vec<u8>> {
         Ok(self.state.borrow().macro_bytes.clone())
+    }
+
+    fn macro_count(&self) -> Result<u8> {
+        Ok(self.state.borrow().macro_count)
     }
 }

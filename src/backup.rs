@@ -237,7 +237,14 @@ impl VerifyReport {
     }
 }
 
-fn expected_entries(backup: &Backup, def: &BoardDef) -> Vec<((u8, u8, u8), u16)> {
+/// Keymap cells of the backup, plus the macro-slot cells when
+/// `with_macro_slots`. Macro-slot cells are read for file compatibility and
+/// verification only; `restore` never writes them.
+fn expected_entries(
+    backup: &Backup,
+    def: &BoardDef,
+    with_macro_slots: bool,
+) -> Vec<((u8, u8, u8), u16)> {
     let mut out = Vec::new();
     for (layer, matrix) in backup.layers.iter().enumerate().take(layer_limit(def)) {
         for (row, cells) in matrix.iter().enumerate() {
@@ -246,13 +253,15 @@ fn expected_entries(backup: &Backup, def: &BoardDef) -> Vec<((u8, u8, u8), u16)>
             }
         }
     }
-    for (col, value) in backup
-        .macro_slots
-        .iter()
-        .enumerate()
-        .take(usize::from(def.matrix.macro_slots))
-    {
-        out.push(((0, def.matrix.macro_row, col as u8), *value));
+    if with_macro_slots {
+        for (col, value) in backup
+            .macro_slots
+            .iter()
+            .enumerate()
+            .take(usize::from(def.matrix.macro_slots))
+        {
+            out.push(((0, def.matrix.macro_row, col as u8), *value));
+        }
     }
     out
 }
@@ -273,9 +282,19 @@ pub fn verify(
     backup: &Backup,
     check_encoders: bool,
 ) -> Result<VerifyReport> {
+    verify_scope(board, def, backup, check_encoders, true)
+}
+
+fn verify_scope(
+    board: &dyn Board,
+    def: &BoardDef,
+    backup: &Backup,
+    check_encoders: bool,
+    check_macro_slots: bool,
+) -> Result<VerifyReport> {
     backup.check_shape(def)?;
     let mut report = VerifyReport::default();
-    for (address, expected) in expected_entries(backup, def) {
+    for (address, expected) in expected_entries(backup, def, check_macro_slots) {
         match board.get_key(address.0, address.1, address.2) {
             Ok(actual) if actual == expected => {}
             Ok(actual) => report.push(format!(
@@ -286,33 +305,54 @@ pub fn verify(
         }
     }
     if let (true, Some(encoders)) = (check_encoders, &backup.encoders) {
-        for (&layer, expected) in encoders.iter().filter(|(l, _)| **l < def.layers.count) {
-            for (label, id, want) in [
-                ("left", def.encoders.left.id, expected.left),
-                ("right", def.encoders.right.id, expected.right),
-            ] {
-                for (dir, clockwise, want) in [("ccw", false, want[0]), ("cw", true, want[1])] {
-                    match board.get_encoder(layer, id, clockwise) {
-                        Ok(got) if got == want => {}
-                        Ok(got) => report.push(format!(
-                            "encoder L{layer} {label} {dir}: expected {want}, got {got}"
-                        )),
-                        Err(e) => {
-                            report.push(format!("encoder L{layer} {label} {dir}: read error {e}"))
-                        }
-                    }
-                }
-            }
+        for detail in encoder_differences(board, def, encoders) {
+            report.push(detail);
         }
     }
     Ok(report)
 }
+
+/// Compare recorded knob bindings with the board; one line per difference
+/// (read errors count as differences).
+pub fn encoder_differences(
+    board: &dyn Board,
+    def: &BoardDef,
+    encoders: &BTreeMap<u8, EncoderLayer>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for (&layer, expected) in encoders.iter().filter(|(l, _)| **l < def.layers.count) {
+        for (label, id, want) in [
+            ("left", def.encoders.left.id, expected.left),
+            ("right", def.encoders.right.id, expected.right),
+        ] {
+            for (dir, clockwise, want) in [("ccw", false, want[0]), ("cw", true, want[1])] {
+                match board.get_encoder(layer, id, clockwise) {
+                    Ok(got) if got == want => {}
+                    Ok(got) => out.push(format!(
+                        "encoder L{layer} {label} {dir}: expected {want}, got {got}"
+                    )),
+                    Err(e) => out.push(format!("encoder L{layer} {label} {dir}: read error {e}")),
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Stop writing after this many write errors in a row.
+const MAX_CONSECUTIVE_WRITE_ERRORS: usize = 5;
 
 /// What `restore` did (or, for a dry run, would do).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RestoreReport {
     pub dry_run: bool,
     pub written: usize,
+    /// Keymap entries already equal to the backup, so not written.
+    pub unchanged: usize,
+    /// Entries that differed but were not attempted because writing aborted.
+    pub skipped: usize,
+    /// Writing stopped after repeated consecutive write errors.
+    pub aborted: bool,
     pub errors: Vec<String>,
     /// Entries where the board differs from the backup before any write.
     pub differing: Vec<String>,
@@ -320,10 +360,12 @@ pub struct RestoreReport {
     pub readback: VerifyReport,
 }
 
-/// Write a backup's keymap and macro slots to the board, then read everything
-/// back. Encoders are never written: raw encoder writes do not take effect on
-/// this board. With `dry_run` nothing is written and `differing` lists the
-/// entries that would change.
+/// Write the keymap entries of a backup that differ from the board, then read
+/// them back. Neither encoders (raw encoder writes do not take effect on this
+/// board) nor the macro-slot row (it reads `KC_NO` and is probably outside the
+/// matrix; macro contents live in the macro buffer) are written. Writing
+/// aborts after 5 consecutive write errors. With `dry_run` nothing is written
+/// and `differing` lists the entries that would change.
 pub fn restore(
     board: &dyn Board,
     def: &BoardDef,
@@ -331,18 +373,22 @@ pub fn restore(
     dry_run: bool,
 ) -> Result<RestoreReport> {
     backup.check_shape(def)?;
-    let entries = expected_entries(backup, def);
+    let entries = expected_entries(backup, def, false);
     let mut report = RestoreReport {
         dry_run,
         ..RestoreReport::default()
     };
+    let mut to_write = Vec::new();
     for &(address, value) in &entries {
         match board.get_key(address.0, address.1, address.2) {
-            Ok(current) if current == value => {}
-            Ok(current) => report.differing.push(format!(
-                "{}: board {current}, backup {value}",
-                describe(def, address)
-            )),
+            Ok(current) if current == value => report.unchanged += 1,
+            Ok(current) => {
+                report.differing.push(format!(
+                    "{}: board {current}, backup {value}",
+                    describe(def, address)
+                ));
+                to_write.push((address, value));
+            }
             Err(e) => report
                 .errors
                 .push(format!("{}: read error {e}", describe(def, address))),
@@ -357,15 +403,27 @@ pub fn restore(
             report.errors[0]
         );
     }
-    for &(address, value) in &entries {
+    let mut consecutive_errors = 0;
+    for (done, &(address, value)) in to_write.iter().enumerate() {
         match board.set_key(address.0, address.1, address.2, value) {
-            Ok(()) => report.written += 1,
-            Err(e) => report
-                .errors
-                .push(format!("{}: {e}", describe(def, address))),
+            Ok(()) => {
+                report.written += 1;
+                consecutive_errors = 0;
+            }
+            Err(e) => {
+                report
+                    .errors
+                    .push(format!("{}: {e}", describe(def, address)));
+                consecutive_errors += 1;
+                if consecutive_errors >= MAX_CONSECUTIVE_WRITE_ERRORS {
+                    report.aborted = true;
+                    report.skipped = to_write.len() - done - 1;
+                    return Ok(report);
+                }
+            }
         }
     }
-    report.readback = verify(board, def, backup, false)?;
+    report.readback = verify_scope(board, def, backup, false, false)?;
     Ok(report)
 }
 
@@ -396,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn macro_slots_are_read_from_row_six() {
+    fn macro_slots_are_still_read_for_file_compatibility() {
         let d = def();
         let board = FakeBoard::new(&d);
         board.seed_key(0, 6, 3, 0x7703);
@@ -459,19 +517,80 @@ mod tests {
     }
 
     #[test]
-    fn restore_writes_everything_and_reads_back() {
+    fn restore_writes_only_changed_keymap_entries_and_never_the_macro_row() {
         let d = def();
         let board = FakeBoard::new(&d);
         let mut data = blank_backup(&d);
         data.layers[0][0][1] = 99;
+        data.layers[3][5][16] = 7;
         data.macro_slots[2] = 0x7702;
         let report = restore(&board, &d, &data, false).unwrap();
-        assert_eq!(report.written, 4 * 6 * 17 + 10);
-        assert!(report.errors.is_empty());
+        assert_eq!(report.written, 2);
+        assert_eq!(report.unchanged, 4 * 6 * 17 - 2);
+        assert_eq!(report.skipped, 0);
+        assert!(report.errors.is_empty() && !report.aborted);
         assert_eq!(report.readback.mismatches, 0);
-        assert_eq!(board.get_key(0, 0, 1).unwrap(), 99);
-        assert_eq!(board.get_key(0, 6, 2).unwrap(), 0x7702);
-        assert_eq!(board.encoder_write_count(), 0);
+        assert_eq!(board.key_writes(), vec![(0, 0, 1, 99), (3, 5, 16, 7)]);
+        assert_eq!(board.get_key(0, 6, 2).unwrap(), 0);
+    }
+
+    #[test]
+    fn restore_of_an_identical_backup_writes_nothing() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(0, 0, 1, 41);
+        let data = read_keymap(&board, &d).unwrap();
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert_eq!((report.written, report.unchanged), (0, 4 * 6 * 17));
+        assert!(board.key_writes().is_empty());
+    }
+
+    #[test]
+    fn restore_ignores_macro_slot_differences_in_the_backup() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        data.macro_slots[0] = 0x7700;
+        let dry = restore(&board, &d, &data, true).unwrap();
+        assert!(dry.differing.is_empty());
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert_eq!(report.readback.mismatches, 0);
+        assert!(board.key_writes().is_empty());
+    }
+
+    #[test]
+    fn restore_aborts_after_five_consecutive_write_errors() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        for col in 0..8u8 {
+            data.layers[0][0][usize::from(col)] = 10 + u16::from(col);
+            board.fail_writes_at(0, 0, col);
+        }
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert!(report.aborted);
+        assert_eq!(report.errors.len(), 5);
+        assert_eq!(report.written, 0);
+        assert_eq!(report.skipped, 3);
+        assert_eq!(report.readback, VerifyReport::default());
+    }
+
+    #[test]
+    fn a_success_resets_the_consecutive_error_count() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let mut data = blank_backup(&d);
+        for col in 0..12u8 {
+            data.layers[0][0][usize::from(col)] = 10 + u16::from(col);
+            if col % 5 != 4 {
+                board.fail_writes_at(0, 0, col);
+            }
+        }
+        // 4 failures, 1 success, 4 failures, 1 success, 2 failures: never 5 in a row
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert!(!report.aborted);
+        assert_eq!(report.errors.len(), 10);
+        assert_eq!(report.written, 2);
     }
 
     #[test]
@@ -499,7 +618,8 @@ mod tests {
         data.layers[1][1][1] = 5;
         let report = restore(&board, &d, &data, false).unwrap();
         assert_eq!(report.errors.len(), 1);
-        assert_eq!(report.written, 4 * 6 * 17 + 10 - 1);
+        assert_eq!(report.written, 0);
+        assert!(!report.aborted);
         assert_eq!(report.readback.mismatches, 1);
     }
 
@@ -523,10 +643,8 @@ mod tests {
         );
         let data: Backup = serde_json::from_str(&text).unwrap();
         assert!(data.timestamp.is_none() && data.encoders.is_none());
-        assert_eq!(
-            restore(&board, &d, &data, false).unwrap().written,
-            4 * 102 + 10
-        );
+        let report = restore(&board, &d, &data, false).unwrap();
+        assert_eq!((report.written, report.unchanged), (0, 4 * 102));
     }
 
     #[test]

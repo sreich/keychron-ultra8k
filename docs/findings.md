@@ -9,9 +9,15 @@ Everything here was measured on one Q11 Ultra 8K (wired, USB `3434:12b0`, VIA pr
 - Only the **left half** enumerates on USB (`3434:12b0`, three HID interfaces; VIA is the
   one on usage page `0xff60`). The right half's USB-C port is charge-only. A 2.4 GHz
   receiver (`3434:d028`) is a separate device and is reported flaky for bulk reads.
-- VIA reports **4 layers** and a matrix of **6 rows x 17 columns**, plus a seventh
-  "row" (row 6, columns 0-9) for 10 macro slots: 112 entries per layer. Keymap reads and
-  writes use `(layer, row, col)`.
+- VIA reports **4 layers**; the matrix is **6 rows x 17 columns** (VIA has no command
+  that reports the matrix size, so this comes from the board definition). Keymap reads
+  and writes use `(layer, row, col)`.
+- The older Python tool also read "row 6, columns 0-9" as 10 macro slots. That row reads
+  `KC_NO` on the tested unit and is probably out of range; macro contents live in the
+  macro buffer ([macros.md](macros.md)); the firmware reports its macro count through a
+  separate read-only command, which `macro get` uses. Backups still record the row-6
+  values for file compatibility and `verify` compares them, but `restore` never writes
+  them.
 - The OS switch selects between two layer pairs: layers 0/1 (Mac position: base + Fn)
   and layers 2/3 (Windows position: base + Fn). This tool treats **layer 2 as primary**
   and **layer 3 as the Fn layer**; the Fn layer is entered with a layer-tap on the

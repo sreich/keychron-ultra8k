@@ -201,8 +201,9 @@ pub fn render(def: &BoardDef, data: &Backup, source: &str, note: Option<&str>) -
     ));
     w(String::new());
     w(format!(
-        "**Macro slots:** row {}, cols 0-{}. `MACRO(n)` entries in the table above point \
-         at these slots.",
+        "**Macros:** `MACRO(n)` entries in the table above play macro *n* from the \
+         keyboard's macro buffer (read it with `keychron-ultra8k macro get`). The keymap \
+         \"row {}\" (cols 0-{}) is only read for file compatibility; it reads `KC_NO`.",
         def.matrix.macro_row,
         def.matrix.macro_slots - 1
     ));
@@ -308,7 +309,7 @@ mod tests {
                 .ends_with("\n\nLayout v2, tested on firmware X.")
         );
         let plain = render(&d, &sample(&d), "x.json", Some("   ")).unwrap();
-        assert!(plain.trim_end().ends_with("point at these slots."));
+        assert!(plain.trim_end().ends_with("it reads `KC_NO`."));
     }
 
     #[test]

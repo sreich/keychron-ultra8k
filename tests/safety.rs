@@ -76,8 +76,8 @@ fn board_trait_has_no_destructive_methods() {
                 "layer_count",
                 "protocol_version",
                 "get_encoder",
-                "set_encoder",
-                "macro_bytes"
+                "macro_bytes",
+                "macro_count"
             ]
             .iter()
             .any(|name| m.starts_with(&format!("fn {name}("))),

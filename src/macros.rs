@@ -158,9 +158,10 @@ pub fn hex(bytes: &[u8]) -> String {
         .join(" ")
 }
 
-/// One line per macro: `N) EMPTY` or `N) Tap(KC_A); Delay(100ms)`.
-pub fn render_buffer(def: &BoardDef, bytes: &[u8]) -> Vec<String> {
-    decode_buffer(bytes, usize::from(def.matrix.macro_slots))
+/// One line per macro, padded to `count` (the firmware's macro count):
+/// `N) EMPTY` or `N) Tap(KC_A); Delay(100ms)`.
+pub fn render_buffer(def: &BoardDef, bytes: &[u8], count: usize) -> Vec<String> {
+    decode_buffer(bytes, count)
         .iter()
         .enumerate()
         .map(|(i, actions)| {
@@ -255,10 +256,10 @@ mod tests {
     #[test]
     fn renders_with_keycode_names() {
         let def = BoardDef::embedded().unwrap();
-        let lines = render_buffer(&def, &[1, 1, 4, 1, 4, 46, 2, b'x', 0, 0]);
+        let lines = render_buffer(&def, &[1, 1, 4, 1, 4, 46, 2, b'x', 0, 0], 16);
         assert_eq!(lines[0], r#"0) Tap(KC_A); Delay(300ms); Text("x")"#);
         assert_eq!(lines[1], "1) EMPTY");
-        assert_eq!(lines.len(), 10);
+        assert_eq!(lines.len(), 16);
         assert_eq!(hex(&[0, 255, 16]), "00 ff 10");
     }
 }

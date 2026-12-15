@@ -43,9 +43,9 @@ byte is zero are sent as `0xFF00 | high byte`, and the decoder reverses that.
 Example (synthetic): the bytes `01 02 e2 01 03 e2 00` are one macro, `Down(KC_LEFT_ALT);
 Up(KC_LEFT_ALT)`.
 
-`macro get` prints one line per macro for at least the first ten (the number of macro
-slots in the definition), more if later segments contain data, and `--raw` adds the
-buffer as hex.
+`macro get` asks the firmware for its macro count (read-only VIA command) and prints one
+line per macro up to that count, more if later segments contain data, and `--raw` adds
+the buffer as hex.
 
 Text segments are printed verbatim.
 

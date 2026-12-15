@@ -248,9 +248,10 @@ pub fn restore(
         let report = backup::restore(board, def, &data, true)?;
         writeln!(
             out,
-            "Dry run: {} entries differ from {}; nothing written.",
+            "Dry run: {} entries differ from {} ({} unchanged); nothing written.",
             report.differing.len(),
-            file.display()
+            file.display(),
+            report.unchanged
         )?;
         for d in report.differing.iter().take(20) {
             writeln!(out, "  {d}")?;
@@ -271,12 +272,28 @@ pub fn restore(
     }
     snapshots.take(board, def, SnapshotPhase::Pre, out)?;
     let report = backup::restore(board, def, &data, false)?;
-    writeln!(out, "Written: {}", report.written)?;
+    writeln!(
+        out,
+        "Written: {}; unchanged (not written): {}; skipped after aborting: {}",
+        report.written, report.unchanged, report.skipped
+    )?;
+    writeln!(out, "Macro slot row: not written")?;
     if !report.errors.is_empty() {
         writeln!(out, "Write errors: {}", report.errors.len())?;
         for e in report.errors.iter().take(10) {
             writeln!(out, "  {e}")?;
         }
+    }
+    if report.aborted {
+        writeln!(
+            out,
+            "Aborted after 5 consecutive write errors; no read-back was done."
+        )?;
+        bail!(
+            "restore aborted: {} write errors, {} entries not attempted",
+            report.errors.len(),
+            report.skipped
+        );
     }
     if report.readback.mismatches == 0 {
         writeln!(out, "Read-back: OK (0 mismatches)")?;
@@ -285,6 +302,13 @@ pub fn restore(
         for d in report.readback.details.iter().take(20) {
             writeln!(out, "  {d}")?;
         }
+    }
+    if let Some(encoders) = &data.encoders {
+        let differ = backup::encoder_differences(board, def, encoders).len();
+        writeln!(
+            out,
+            "Knob bindings: {differ} differ; not restored (use Keychron Launcher)"
+        )?;
     }
     snapshots.take(board, def, SnapshotPhase::Post, out)?;
     if !report.errors.is_empty() || report.readback.mismatches > 0 {
@@ -327,9 +351,14 @@ pub fn encoder_get(board: &dyn Board, def: &BoardDef, out: &mut dyn Write) -> Re
 
 pub fn macro_get(board: &dyn Board, def: &BoardDef, raw: bool, out: &mut dyn Write) -> Result<()> {
     let bytes = board.macro_bytes()?;
+    let count = usize::from(board.macro_count()?);
     let used = bytes.iter().filter(|b| **b != 0).count();
-    writeln!(out, "Macro buffer: {} bytes, {used} non-zero", bytes.len())?;
-    for line in macros::render_buffer(def, &bytes) {
+    writeln!(
+        out,
+        "Macro buffer: {} bytes, {used} non-zero; firmware reports {count} macros",
+        bytes.len()
+    )?;
+    for line in macros::render_buffer(def, &bytes, count) {
         writeln!(out, "{line}")?;
     }
     if raw {
@@ -578,6 +607,7 @@ mod tests {
         let (r, text) = run(|o| restore(&board, &d, &file, false, true, &snaps, o));
         r.unwrap();
         assert!(text.contains("Dry run: 1 entries differ"), "{text}");
+        assert!(text.contains("(407 unchanged)"), "{text}");
         assert!(board.key_writes().is_empty());
         assert!(!dir.path().join("snaps").exists());
     }
@@ -595,8 +625,57 @@ mod tests {
         let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
         r.unwrap();
         assert!(text.contains("Read-back: OK"), "{text}");
+        assert!(
+            text.contains("Written: 1; unchanged (not written): 407"),
+            "{text}"
+        );
+        assert!(text.contains("Macro slot row: not written"), "{text}");
         assert_eq!(board.get_key(0, 0, 1).unwrap(), 99);
         assert_eq!(snapshot_names(&dir.path().join("snaps")).len(), 2);
+    }
+
+    #[test]
+    fn restore_reports_knob_bindings_that_differ_without_failing() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.json");
+        let mut data = backup::read_board(&board, &d, "x").unwrap();
+        data.encoders.as_mut().unwrap().get_mut(&2).unwrap().left = [170, 169];
+        data.save(&file).unwrap();
+        let snaps = policy(&dir.path().join("snaps"), false);
+        let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
+        r.unwrap();
+        assert!(
+            text.contains("Knob bindings: 2 differ; not restored (use Keychron Launcher)"),
+            "{text}"
+        );
+        // a backup without encoders prints nothing about knobs
+        let mut plain = backup::read_keymap(&board, &d).unwrap();
+        plain.encoders = None;
+        plain.save(&file).unwrap();
+        let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
+        r.unwrap();
+        assert!(!text.contains("Knob bindings"), "{text}");
+    }
+
+    #[test]
+    fn restore_aborts_and_fails_after_repeated_write_errors() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.json");
+        let mut data = backup::read_board(&board, &d, "x").unwrap();
+        for col in 0..6u8 {
+            data.layers[0][0][usize::from(col)] = 9;
+            board.fail_writes_at(0, 0, col);
+        }
+        data.save(&file).unwrap();
+        let snaps = policy(&dir.path().join("snaps"), false);
+        let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
+        assert!(r.is_err());
+        assert!(text.contains("skipped after aborting: 1"), "{text}");
+        assert!(text.contains("Aborted after 5 consecutive"), "{text}");
     }
 
     #[test]
@@ -647,7 +726,17 @@ mod tests {
         assert_eq!(text.lines().filter(|l| l.starts_with("layer ")).count(), 8);
         assert!(text.contains("layer 2 left  (encoder 1): ccw KC_VOLD (170)  cw KC_VOLU (169)"));
         assert!(text.contains("no encoder write"));
-        assert_eq!(board.encoder_write_count(), 0);
+    }
+
+    #[test]
+    fn macro_get_pads_to_the_firmware_macro_count() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_macro_count(16);
+        let (r, text) = run(|o| macro_get(&board, &d, false, o));
+        r.unwrap();
+        assert!(text.contains("firmware reports 16 macros"), "{text}");
+        assert_eq!(text.lines().filter(|l| l.contains(") EMPTY")).count(), 16);
     }
 
     #[test]

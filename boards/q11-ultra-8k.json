@@ -23,7 +23,7 @@
     "cols": 17,
     "macro_row": 6,
     "macro_slots": 10,
-    "note": "VIA reports 7 rows: rows 0-5 are keys, row 6 cols 0-9 are the macro slots (all KC_NO on a stock board)."
+    "note": "Rows 0-5 are the key matrix. Row 6 cols 0-9 (macro_slots) is only read for backup file compatibility: it reads KC_NO and is probably out of range, so restore never writes it. Macro contents live in the macro buffer (see docs/macros.md)."
   },
   "layers": {
     "count": 4,

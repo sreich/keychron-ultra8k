@@ -13,7 +13,7 @@ compiled into the binary with `include_str!`. `--board FILE` replaces it for one
 | `vendor_id` | USB vendor id as a hex string. `scan` and connect only consider this vendor. |
 | `products[]` | `pid` and `role`. The **first** entry is the preferred product when `--pid` is not given. |
 | `firmware` | Informational: firmware family, VIA protocol version, VIA usage page. |
-| `matrix` | `rows`, `cols`, `macro_row`, `macro_slots`. VIA addresses the macro slots as an extra row after the matrix (`macro_row`, cols `0..macro_slots`). |
+| `matrix` | `rows`, `cols`, `macro_row`, `macro_slots`. `macro_row` / `macro_slots` describe the extra keymap row that older backups recorded; it reads `KC_NO`, is probably out of range, is kept for backup file compatibility only and is never written by `restore`. Macro contents live in the macro buffer. |
 | `layers` | `count`, `primary` (default layer for `get`, first column of generated docs), `fn` (second column), `roles` (text per layer number). |
 | `keys[]` | `name`, `row`, `col`, `half`. Names are what `--key` accepts. Positions must be unique and inside the matrix. |
 | `gaps[]` | Matrix cells with no known switch (`[row, col]`). |

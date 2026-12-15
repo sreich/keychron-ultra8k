@@ -96,6 +96,9 @@ do not change what the knob sends on this keyboard (see
   (`~/.local/share/keychron-ultra8k/snapshots`). Change it with `--snapshot-dir DIR`;
   skip with `--no-snapshot`. If the pre-snapshot cannot be written, nothing is written to
   the keyboard.
+- `restore` writes only keymap entries that differ from the board, stops after 5
+  consecutive write errors, and never writes the macro-slot row (it reads `KC_NO` and is
+  probably out of range) or knob bindings (it reports how many knob bindings differ).
 - `set` and `restore` read everything back after writing and report mismatches; a
   mismatch makes the command exit non-zero.
 - The tool never sends the VIA EEPROM-reset or bootloader-jump commands and has no code
