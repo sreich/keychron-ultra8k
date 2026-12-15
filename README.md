@@ -1,0 +1,147 @@
+# keychron-ultra8k
+
+Command-line tool for the **Keychron Q11 Ultra 8K** (the wireless, knob, ZMK-firmware
+keyboard). It talks to the keyboard over the VIA raw-HID protocol and gives you what
+Keychron's web Launcher does not:
+
+- read any key by physical name (`get --key esc`) or by matrix position,
+- a verified **backup**, **verify** and **restore** of the whole keymap,
+- automatic **pre/post snapshots** around every write,
+- a generated `bindings.md` ("is key X bound? where is a free slot?"),
+- keycode lookup and decoding, including the ZMK/Keychron values VIA tools do not know,
+- read-only views of the knob bindings and the macro buffer.
+
+It is written in Rust on top of the [`qmk-via-api`](https://github.com/srwi/qmk-via-api)
+crate. Board knowledge (matrix, key names, gaps, encoder ids, keycode names) lives in a
+data file, [`boards/q11-ultra-8k.json`](boards/q11-ultra-8k.json), embedded in the
+binary. See [docs/board-definition.md](docs/board-definition.md).
+
+## Supported hardware
+
+| Device | USB id | Status |
+| --- | --- | --- |
+| Q11 Ultra 8K, wired (left half) | `3434:12b0` | Developed and tested on one unit (VIA protocol 12) |
+| 2.4 GHz receiver | `3434:d028` | Listed in the board definition; bulk reads are reported flaky, untested here |
+
+Use the wired connection for anything that reads or writes the whole keymap. Other
+Keychron boards are not supported (a different board needs its own definition file;
+`--board FILE` loads one, but only this layout has been exercised).
+
+## Install
+
+You need a Rust toolchain, a C compiler and the libudev development files (hidapi
+builds against them; package names vary by distribution).
+
+```bash
+git clone <this repository>
+cd keychron-ultra8k
+cargo install --path .
+```
+
+### udev (Linux)
+
+The keyboard's VIA interface is a hidraw node. If a command fails with a permission
+error, give your user access, for example with a rule like the one below in
+`/etc/udev/rules.d/99-keychron.rules`, followed by `sudo udevadm control --reload` and
+re-plugging the keyboard. The rule is a common pattern and has **not** been tested on a
+machine that needed it.
+
+```text
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", TAG+="uaccess"
+```
+
+## Usage
+
+Global options: `--pid 0x12b0` (default: prefer the wired PID), `--board FILE`.
+
+```bash
+keychron-ultra8k scan                       # list keyboards
+keychron-ultra8k info                       # protocol version, layers, matrix
+keychron-ultra8k layout                     # physical layout with matrix coordinates
+keychron-ultra8k board                      # summary of the board definition in use
+keychron-ultra8k find sysrq                 # keycode values by name or note
+
+keychron-ultra8k get --key esc              # layer defaults to the primary layer (2)
+keychron-ultra8k get 3 --key fn_left        # explicit layer
+keychron-ultra8k get 2 5 3                  # layer row col
+
+keychron-ultra8k set 2 0x46 --key ins       # shows current/new value, writes nothing
+keychron-ultra8k set 2 0x46 --key ins --yes # writes, reads back, takes snapshots
+
+keychron-ultra8k backup -o keymap.json      # writes, then verifies the file
+keychron-ultra8k verify keymap.json
+keychron-ultra8k restore keymap.json --dry-run
+keychron-ultra8k restore keymap.json --yes
+
+keychron-ultra8k docs --from keymap.json -o bindings.md --note "Layout notes go here"
+keychron-ultra8k docs --live -o bindings.md
+
+keychron-ultra8k encoder get                # knob bindings, all layers
+keychron-ultra8k macro get                  # macro buffer, decoded
+```
+
+`set` takes `<layer> <keycode>` plus either `--key NAME` or `ROW COL`; the layer is
+required. Keycodes are decimal or `0x` hex (`find` shows the values).
+
+There is **no `encoder set`** on purpose: raw VIA encoder writes read back correctly but
+do not change what the knob sends on this keyboard (see
+[docs/findings.md](docs/findings.md)). Use Keychron Launcher for knob bindings.
+
+## Safety
+
+- Every write needs `--yes`. Without it `set` and `restore` only describe what they
+  would do (`restore --dry-run` lists the differing entries).
+- Every write takes a **pre** and a **post** snapshot (a full backup including the knob
+  bindings) in `$XDG_DATA_HOME/keychron-ultra8k/snapshots`
+  (`~/.local/share/keychron-ultra8k/snapshots`). Change it with `--snapshot-dir DIR`;
+  skip with `--no-snapshot`. If the pre-snapshot cannot be written, nothing is written to
+  the keyboard.
+- `set` and `restore` read everything back after writing and report mismatches; a
+  mismatch makes the command exit non-zero.
+- The tool never sends the VIA EEPROM-reset or bootloader-jump commands and has no code
+  path that writes or clears the macro buffer. A test scans the source for them.
+- `macro get` prints text macros verbatim. If you keep passwords in macros, do not paste
+  its output anywhere.
+
+Backups keep the format of the earlier Python version of this tool (`layers`,
+`macro_slots`, `num_layers`, `matrix_rows`, `matrix_cols`, `timestamp`, `source`), plus an
+optional `encoders` map written by new backups. Old files still load.
+`tests/fixtures/example-backup.json` is a real backup.
+
+## Status
+
+- Keymap read/write, backup/verify/restore, snapshots, `docs`, `encoder get`, `macro get`
+  and `find` work against the author's unit. The test suite never touches hardware; it
+  runs against an in-memory fake board.
+- Mod-tap (`MT`) decoding is by analogy with layer-tap and is **unverified** on hardware.
+- Macro decoding was checked against a populated macro buffer for down/up, text and
+  separators only; see [docs/macros.md](docs/macros.md).
+- Not implemented: knob writes (they do nothing), macro writes, lighting, polling rate,
+  VIA-JSON export of the board definition.
+
+## Documentation
+
+- [docs/board-definition.md](docs/board-definition.md): the data file and why it is not
+  VIA JSON
+- [docs/findings.md](docs/findings.md): matrix map, keycode tables, ZMK encodings, knob
+  findings, known issue KI1
+- [docs/macros.md](docs/macros.md): macro buffer format
+
+## Credits
+
+- [qmk-via-api](https://github.com/srwi/qmk-via-api) by srwi (GPL-3.0): the VIA transport
+  and commands this tool is built on.
+- [vitaly](https://github.com/bskaplou/vitaly) by bskaplou (MIT): a Rust VIA/Vial CLI;
+  its macro serializer/deserializer was the reference when checking the macro buffer
+  format. No code was copied.
+- [keychronctl](https://github.com/impact112/keychronctl) by impact112 (GPL-3.0): its
+  [PROTOCOL.md](https://github.com/impact112/keychronctl/blob/main/docs/PROTOCOL.md) is
+  the best public map of the Keychron Launcher commands (protocol notes only).
+- [CaseyRo/keychron-q11](https://github.com/CaseyRo/keychron-q11) (MIT): lighting and
+  polling-rate findings for this board. Not implemented here yet.
+- [Keychron/zmk](https://github.com/Keychron/zmk/tree/rtl8762g) (MIT): the ZMK fork the
+  Ultra 8K line runs, used to cross-check keycode encodings.
+
+## License
+
+GPL-3.0-only, the same as `qmk-via-api`. See [LICENSE](LICENSE).
