@@ -264,6 +264,9 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> Result<()> {
     }
     let conn = device::connect(&def, cli.pid)?;
     let source = source_label(&def, conn.pid);
+    if matches!(cli.command, Command::Set(_) | Command::Restore(_)) {
+        writeln!(out, "{}", device::describe(&def, conn.vendor_id, conn.pid))?;
+    }
     let board: &dyn Board = &conn.api;
     dispatch_connected(cli, &def, board, &source, out)
 }
