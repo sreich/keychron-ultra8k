@@ -202,7 +202,7 @@ Checked 2026-12-15.
 
 | Tool | Licence | Keyboard keymap CLI | Covers Q11 Ultra 8K | Named keys | Backup/restore | Docs gen |
 | --- | --- | --- | --- | --- | --- | --- |
-| [vitaly](https://github.com/bskaplou/vitaly) | MIT | yes (VIA/Vial): keys, layers, encoders (read and write), macros, combos, tap dances, key overrides, RGB | not out of the box: a VIA-only keyboard needs a VIA definition (downloaded from the-via/keyboards, or `-m FILE`) and there is no entry for `3434:12b0`; not tested on this board, not with `-m` either | QMK keycode names and aliases, not this board's physical key names | `save`/`load` of the whole configuration to a file (Vial `.vil` format); no pre/post snapshots; not tested on this board | no |
+| [vitaly](https://github.com/bskaplou/vitaly) | MIT | yes (VIA/Vial): keys, layers, encoders, macros, combos, tap dances, key overrides, RGB | with a VIA definition passed by `-m` ([ours](contrib/vitaly/q11-ultra-8k-via.json)): keymap read and `save` match this tool cell for cell; encoder read returns wrong values and macros after the first empty slot are not listed. No entry for `3434:12b0` by default. Read-only test, one unit, 2026-12-15: [docs/vitaly.md](docs/vitaly.md) | QMK keycode names and aliases, not this board's physical key names | `save`/`load` of the whole configuration to a file (Vial `.vil` format); no pre/post snapshots; `load` not run here (it would rewrite the whole macro buffer) | no |
 | [keychronctl](https://github.com/impact112/keychronctl) | GPL-3.0 | its README lists keyboard keymap, macro and encoder code as implemented and unit-tested but not yet validated on hardware; as we read its CLI on 2026-12-15, no subcommand reaches it (the subcommands cover mouse settings, lighting, profiles and definitions) | its README reports live checks on a Keychron M6 mouse via the Link-KM receiver; no keyboard check reported | no | no | no |
 | [CaseyRo/keychron-q11](https://github.com/CaseyRo/keychron-q11) | MIT | no (macOS host automation: key actions, backlight, polling rate; not a keymap tool) | yes, but lighting and polling rate only | no | no | no |
 | Keychron Launcher (web app) | n/a | no (GUI only) | yes | n/a | not checked in this review | not checked |
@@ -211,4 +211,5 @@ Checked 2026-12-15.
 The gap: a scriptable Linux CLI for this specific board with safe backup/restore, named
 keys and documented matrix, keycode and encoder findings. For boards it supports,
 vitaly is the better general tool: it covers far more of the VIA/Vial feature set than
-this one.
+this one. On this board specifically it needs a definition file and has two read problems
+(see [docs/vitaly.md](docs/vitaly.md)).
