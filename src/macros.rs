@@ -1,20 +1,22 @@
 //! Decoder for the VIA/QMK dynamic-keymap macro buffer (read-only).
 //!
-//! Format (QMK `dynamic_keymap`, as also handled by the `vitaly` CLI): macros
-//! are separated by a 0x00 byte. Inside a macro, plain bytes are typed text
-//! and 0x01 starts an action:
+//! Format (QMK `dynamic_keymap`, as also handled by the `vitaly` CLI and
+//! `keychronctl`): macros are separated by a 0x00 byte. Inside a macro, plain
+//! bytes are typed text and 0x01 starts an action:
 //!
 //! | bytes | action |
 //! | --- | --- |
 //! | `01 01 KK` | tap keycode KK |
 //! | `01 02 KK` | key down |
 //! | `01 03 KK` | key up |
-//! | `01 04 D1 D2` | delay, `(D1 - 1) + (D2 - 1) * 255` ms |
-//! | `01 05/06/07 LO HI` | tap/down/up of a 16-bit keycode (Vial extension) |
+//! | `01 04 <ASCII digits> 7C` | delay in ms (Keychron Launcher, protocol >= 11) |
+//! | `01 04 D1 D2` | delay, `(D1 - 1) + (D2 - 1) * 255` ms (QMK/Vial form) |
+//! | `01 05/06/07 LO HI` | tap/down/up of a 16-bit keycode (Vial only) |
 //!
-//! Status on the Q11 Ultra 8K: the format is taken from QMK and the `vitaly`
-//! sources; it has not been checked against a populated macro buffer on this
-//! board (every slot was empty when read).
+//! The ASCII-digit delay form is tried first; the 2-byte form is the
+//! fallback. Down/up with one-byte keycodes and plain text were checked
+//! against a populated buffer read from the Q11 Ultra 8K; the delay forms and
+//! the 16-bit codes were not seen on hardware (see `docs/macros.md`).
 
 use crate::board_def::BoardDef;
 
@@ -36,6 +38,20 @@ pub enum MacroAction {
     Text(String),
     /// Bytes that do not fit the format (unknown action code or truncated).
     Malformed(Vec<u8>),
+}
+
+/// Launcher's delay: ASCII digits ended by `|` (0x7C). Returns the value and
+/// the number of bytes used including the terminator.
+fn ascii_delay(after_code: &[u8]) -> Option<(u32, usize)> {
+    let digits = after_code.iter().take_while(|b| b.is_ascii_digit()).count();
+    if digits == 0 || after_code.get(digits) != Some(&b'|') {
+        return None;
+    }
+    let ms = std::str::from_utf8(&after_code[..digits])
+        .ok()?
+        .parse()
+        .ok()?;
+    Some((ms, digits + 1))
 }
 
 /// Decode one macro (bytes without the trailing 0x00).
@@ -68,6 +84,10 @@ pub fn decode_macro(data: &[u8]) -> Vec<MacroAction> {
                     },
                     2,
                 )
+            }
+            Some(DELAY) if ascii_delay(&rest[1..]).is_some() => {
+                let (ms, len) = ascii_delay(&rest[1..]).unwrap_or_default();
+                (MacroAction::DelayMs(ms), 1 + len)
             }
             Some(DELAY) if rest.len() >= 3 => (
                 MacroAction::DelayMs(
@@ -172,6 +192,21 @@ mod tests {
         // 300 ms: d1 = 300 % 255 + 1 = 46, d2 = 300 / 255 + 1 = 2
         assert_eq!(decode_macro(&[1, 4, 46, 2]), vec![DelayMs(300)]);
         assert_eq!(decode_macro(&[1, 4, 1, 1]), vec![DelayMs(0)]);
+    }
+
+    #[test]
+    fn decodes_ascii_delay_form() {
+        assert_eq!(decode_macro(b"\x01\x04300|"), vec![DelayMs(300)]);
+        let mut bytes = vec![1, 1, 4, 1, 4];
+        bytes.extend_from_slice(b"50|");
+        bytes.extend([1, 1, 5]);
+        assert_eq!(decode_macro(&bytes), vec![Tap(4), DelayMs(50), Tap(5)]);
+    }
+
+    #[test]
+    fn ascii_digits_without_terminator_use_the_two_byte_form() {
+        // '3' = 51, '0' = 48: (51 - 1) + (48 - 1) * 255
+        assert_eq!(decode_macro(b"\x01\x0430"), vec![DelayMs(12035)]);
     }
 
     #[test]

@@ -100,8 +100,7 @@ do not change what the knob sends on this keyboard (see
   mismatch makes the command exit non-zero.
 - The tool never sends the VIA EEPROM-reset or bootloader-jump commands and has no code
   path that writes or clears the macro buffer. A test scans the source for them.
-- `macro get` prints text macros verbatim. If you keep passwords in macros, do not paste
-  its output anywhere.
+- `macro get` prints text macros verbatim.
 
 Backups keep the format of the earlier Python version of this tool (`layers`,
 `macro_slots`, `num_layers`, `matrix_rows`, `matrix_cols`, `timestamp`, `source`), plus an
