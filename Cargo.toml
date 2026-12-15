@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.85"
 description = "Read, back up, restore and document the keymap of the Keychron Q11 Ultra 8K over VIA"
 license = "GPL-3.0-only"
+repository = "https://github.com/sreich/keychron-ultra8k"
 readme = "README.md"
 keywords = ["keychron", "via", "keyboard", "qmk", "zmk"]
 categories = ["command-line-utilities", "hardware-support"]
