@@ -5,8 +5,9 @@ use crate::board::Board;
 use crate::board_def::{BoardDef, parse_number};
 use crate::commands::{self, KeyTarget, SetRequest, SnapshotPolicy};
 use crate::device;
+use crate::ui;
 use anyhow::{Result, bail};
-use clap::{ArgGroup, Args, Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -14,6 +15,25 @@ fn parse_u16_arg(text: &str) -> Result<u16, String> {
     parse_number(text)
         .map_err(|e| e.to_string())
         .and_then(|n| u16::try_from(n).map_err(|_| format!("{text} does not fit in 16 bits")))
+}
+
+/// `--color` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ColorArg {
+    /// Colour only on a terminal; honours NO_COLOR and CLICOLOR_FORCE
+    Auto,
+    Always,
+    Never,
+}
+
+impl From<ColorArg> for anstream::ColorChoice {
+    fn from(arg: ColorArg) -> Self {
+        match arg {
+            ColorArg::Auto => anstream::ColorChoice::Auto,
+            ColorArg::Always => anstream::ColorChoice::Always,
+            ColorArg::Never => anstream::ColorChoice::Never,
+        }
+    }
 }
 
 #[derive(Debug, Parser)]
@@ -30,6 +50,10 @@ pub struct Cli {
     /// Board definition JSON to use instead of the embedded one
     #[arg(long, global = true, value_name = "FILE")]
     pub board: Option<PathBuf>,
+
+    /// When to colour output (files the tool writes are never coloured)
+    #[arg(long, global = true, value_enum, default_value = "auto")]
+    pub color: ColorArg,
 
     #[command(subcommand)]
     pub command: Command,
@@ -263,42 +287,23 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> Result<()> {
             );
             return commands::docs(&def, &data, &source, output, note.as_deref(), out);
         }
-        Command::Scan => return scan(&def, out),
+        Command::Scan => {
+            let devices = device::scan(&def)?;
+            return commands::scan(&def, &devices, cli.pid, out);
+        }
         _ => {}
     }
     let conn = device::connect(&def, cli.pid)?;
     let source = source_label(&def, conn.pid);
     if matches!(cli.command, Command::Set(_) | Command::Restore(_)) {
-        writeln!(out, "{}", device::describe(&def, conn.vendor_id, conn.pid))?;
+        writeln!(
+            out,
+            "{}",
+            ui::paint(ui::DIM, device::describe(&def, conn.vendor_id, conn.pid))
+        )?;
     }
     let board: &dyn Board = &conn.api;
     dispatch_connected(cli, &def, board, &source, out)
-}
-
-fn scan(def: &BoardDef, out: &mut dyn Write) -> Result<()> {
-    let devices = device::scan(def)?;
-    if devices.is_empty() {
-        writeln!(out, "No {:#06x} keyboards found.", def.vendor_id)?;
-        return Ok(());
-    }
-    for d in devices {
-        let role = def
-            .products
-            .iter()
-            .find(|p| crate::board_def::parse_number(&p.pid).ok() == Some(u32::from(d.product_id)))
-            .map_or("unknown product", |p| {
-                p.role.split(';').next().unwrap_or(&p.role)
-            });
-        writeln!(
-            out,
-            "  VID={:#06x} PID={:#06x} ({role}) {} serial={}",
-            d.vendor_id,
-            d.product_id,
-            d.product.as_deref().unwrap_or("?"),
-            d.serial_number.as_deref().unwrap_or("?")
-        )?;
-    }
-    Ok(())
 }
 
 /// Commands that need an open keyboard. Separate from [`run`] so tests can
@@ -453,6 +458,20 @@ mod tests {
     }
 
     #[test]
+    fn color_defaults_to_auto_and_is_global() {
+        assert_eq!(parse(&["info"]).unwrap().color, ColorArg::Auto);
+        assert_eq!(
+            parse(&["--color", "always", "info"]).unwrap().color,
+            ColorArg::Always
+        );
+        assert_eq!(
+            parse(&["info", "--color", "never"]).unwrap().color,
+            ColorArg::Never
+        );
+        assert!(parse(&["info", "--color", "sometimes"]).is_err());
+    }
+
+    #[test]
     fn pid_and_board_are_global() {
         let c = parse(&["info", "--pid", "0xd028", "--board", "x.json"]).unwrap();
         assert_eq!(c.pid, Some(0xd028));
@@ -505,13 +524,13 @@ mod tests {
         let mut buf = Vec::new();
         dispatch_connected(&cli, &def, &board, "wired_usb", &mut buf).unwrap();
         assert_eq!(
-            String::from_utf8(buf).unwrap(),
+            ui::strip(&String::from_utf8(buf).unwrap()),
             "esc (layer 2) = 41 (0x0029)  KC_ESC\n"
         );
         let cli = parse(&["encoder", "get"]).unwrap();
         let mut buf = Vec::new();
         dispatch_connected(&cli, &def, &board, "wired_usb", &mut buf).unwrap();
-        assert!(String::from_utf8(buf).unwrap().contains("layer 3 right"));
+        assert!(ui::strip(&String::from_utf8(buf).unwrap()).contains("Right ccw"));
     }
 
     #[test]

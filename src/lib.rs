@@ -11,3 +11,4 @@ pub mod device;
 pub mod fake;
 pub mod keycodes;
 pub mod macros;
+pub mod ui;

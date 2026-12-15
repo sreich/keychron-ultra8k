@@ -269,15 +269,82 @@ pub fn snapshot(
     read_board(board, def, source)?.save_new(&snapshot_path(dir, phase))
 }
 
+/// Where a compared value lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Key {
+        layer: u8,
+        row: u8,
+        col: u8,
+    },
+    MacroSlot(u8),
+    Knob {
+        layer: u8,
+        side: &'static str,
+        direction: &'static str,
+    },
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Place::Key { layer, row, col } => write!(f, "L{layer} R{row} C{col}"),
+            Place::MacroSlot(col) => write!(f, "macro slot {col}"),
+            Place::Knob {
+                layer,
+                side,
+                direction,
+            } => write!(f, "encoder L{layer} {side} {direction}"),
+        }
+    }
+}
+
+/// One value where the board differs from a backup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Difference {
+    pub place: Place,
+    /// What the board holds; `None` when it could not be read.
+    pub board: Option<u16>,
+    /// What the backup holds.
+    pub backup: u16,
+    /// The read error, when `board` is `None`.
+    pub error: Option<String>,
+}
+
+impl std::fmt::Display for Difference {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (&self.board, &self.error) {
+            (Some(board), _) => write!(f, "{}: expected {}, got {board}", self.place, self.backup),
+            (None, error) => write!(
+                f,
+                "{}: read error {}",
+                self.place,
+                error.as_deref().unwrap_or("?")
+            ),
+        }
+    }
+}
+
+impl Difference {
+    fn unreadable(place: Place, backup: u16, error: impl std::fmt::Display) -> Self {
+        Difference {
+            place,
+            board: None,
+            backup,
+            error: Some(error.to_string()),
+        }
+    }
+}
+
 /// Result of comparing a backup with the board.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VerifyReport {
     pub mismatches: usize,
-    pub details: Vec<String>,
+    pub details: Vec<Difference>,
 }
 
 impl VerifyReport {
-    fn push(&mut self, detail: String) {
+    fn push(&mut self, detail: Difference) {
         self.mismatches += 1;
         self.details.push(detail);
     }
@@ -312,12 +379,16 @@ fn expected_entries(
     out
 }
 
-fn describe(def: &BoardDef, (layer, row, col): (u8, u8, u8)) -> String {
+fn place_of(def: &BoardDef, (layer, row, col): (u8, u8, u8)) -> Place {
     if row == def.matrix.macro_row {
-        format!("macro slot {col}")
+        Place::MacroSlot(col)
     } else {
-        format!("L{layer} R{row} C{col}")
+        Place::Key { layer, row, col }
     }
+}
+
+fn describe(def: &BoardDef, address: (u8, u8, u8)) -> String {
+    place_of(def, address).to_string()
 }
 
 /// Compare keymap and macro slots (and the encoders, if `check_encoders` and
@@ -343,11 +414,13 @@ fn verify_scope(
     for (address, expected) in expected_entries(backup, def, check_macro_slots) {
         match board.get_key(address.0, address.1, address.2) {
             Ok(actual) if actual == expected => {}
-            Ok(actual) => report.push(format!(
-                "{}: expected {expected}, got {actual}",
-                describe(def, address)
-            )),
-            Err(e) => report.push(format!("{}: read error {e}", describe(def, address))),
+            Ok(actual) => report.push(Difference {
+                place: place_of(def, address),
+                board: Some(actual),
+                backup: expected,
+                error: None,
+            }),
+            Err(e) => report.push(Difference::unreadable(place_of(def, address), expected, e)),
         }
     }
     if let (true, Some(encoders)) = (check_encoders, &backup.encoders) {
@@ -364,20 +437,28 @@ pub fn encoder_differences(
     board: &dyn Board,
     def: &BoardDef,
     encoders: &BTreeMap<u8, EncoderLayer>,
-) -> Vec<String> {
+) -> Vec<Difference> {
     let mut out = Vec::new();
     for (&layer, expected) in encoders.iter().filter(|(l, _)| **l < def.layers.count) {
         for (label, id, want) in [
             ("left", def.encoders.left.id, expected.left),
             ("right", def.encoders.right.id, expected.right),
         ] {
-            for (dir, clockwise, want) in [("ccw", false, want[0]), ("cw", true, want[1])] {
+            for (direction, clockwise, want) in [("ccw", false, want[0]), ("cw", true, want[1])] {
+                let place = Place::Knob {
+                    layer,
+                    side: label,
+                    direction,
+                };
                 match board.get_encoder(layer, id, clockwise) {
                     Ok(got) if got == want => {}
-                    Ok(got) => out.push(format!(
-                        "encoder L{layer} {label} {dir}: expected {want}, got {got}"
-                    )),
-                    Err(e) => out.push(format!("encoder L{layer} {label} {dir}: read error {e}")),
+                    Ok(got) => out.push(Difference {
+                        place,
+                        board: Some(got),
+                        backup: want,
+                        error: None,
+                    }),
+                    Err(e) => out.push(Difference::unreadable(place, want, e)),
                 }
             }
         }
@@ -401,7 +482,7 @@ pub struct RestoreReport {
     pub aborted: bool,
     pub errors: Vec<String>,
     /// Entries where the board differs from the backup before any write.
-    pub differing: Vec<String>,
+    pub differing: Vec<Difference>,
     /// Read-back comparison after writing (empty for a dry run).
     pub readback: VerifyReport,
 }
@@ -429,10 +510,12 @@ pub fn restore(
         match board.get_key(address.0, address.1, address.2) {
             Ok(current) if current == value => report.unchanged += 1,
             Ok(current) => {
-                report.differing.push(format!(
-                    "{}: board {current}, backup {value}",
-                    describe(def, address)
-                ));
+                report.differing.push(Difference {
+                    place: place_of(def, address),
+                    board: Some(current),
+                    backup: value,
+                    error: None,
+                });
                 to_write.push((address, value));
             }
             Err(e) => report
@@ -557,7 +640,11 @@ mod tests {
         let report = restore(&board, &d, &data, true).unwrap();
         assert!(report.dry_run);
         assert_eq!(report.written, 0);
-        assert_eq!(report.differing, vec!["L0 R0 C1: board 0, backup 99"]);
+        assert_eq!(report.differing.len(), 1);
+        assert_eq!(
+            report.differing[0].to_string(),
+            "L0 R0 C1: expected 99, got 0"
+        );
         assert!(board.key_writes().is_empty());
         assert_eq!(board.get_key(0, 0, 1).unwrap(), 0);
     }
@@ -650,8 +737,8 @@ mod tests {
         assert!(report.errors.is_empty());
         assert_eq!(report.readback.mismatches, 1);
         assert_eq!(
-            report.readback.details,
-            vec!["L2 R3 C4: expected 77, got 0"]
+            report.readback.details[0].to_string(),
+            "L2 R3 C4: expected 77, got 0"
         );
     }
 
@@ -704,7 +791,12 @@ mod tests {
         data.layers[0][0][1] = 99;
         let report = verify(&board, &d, &data, true).unwrap();
         assert_eq!(report.mismatches, 1);
-        assert_eq!(report.details, vec!["L0 R0 C1: expected 99, got 41"]);
+        assert_eq!(report.details.len(), 1);
+        assert_eq!(
+            report.details[0].to_string(),
+            "L0 R0 C1: expected 99, got 41"
+        );
+        assert_eq!(report.details[0].board, Some(41));
     }
 
     #[test]
@@ -718,12 +810,17 @@ mod tests {
         board.seed_encoder(3, 0, true, 8);
         let report = verify(&board, &d, &data, true).unwrap();
         assert_eq!(report.mismatches, 2);
-        assert!(report.details.iter().any(|x| x.starts_with("macro slot 0")));
         assert!(
             report
                 .details
                 .iter()
-                .any(|x| x.contains("encoder L3 right cw"))
+                .any(|x| x.place == Place::MacroSlot(0))
+        );
+        assert!(
+            report
+                .details
+                .iter()
+                .any(|x| x.to_string().contains("encoder L3 right cw"))
         );
         // encoder checking can be switched off, and absent encoders are skipped
         assert_eq!(verify(&board, &d, &data, false).unwrap().mismatches, 1);

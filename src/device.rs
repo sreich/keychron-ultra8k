@@ -59,6 +59,55 @@ pub fn choose<'a>(
     )
 }
 
+/// One line of `scan`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanRow {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    /// Role from the definition, or a note that the device is not this board.
+    pub role: String,
+    /// The definition lists this PID.
+    pub known: bool,
+    /// The device the other commands would open with the given `--pid`.
+    pub selected: bool,
+    pub product: String,
+    pub serial: String,
+}
+
+/// Serial number exactly as reported; `-` only when it is missing or empty.
+pub fn display_serial(serial: Option<&str>) -> String {
+    match serial {
+        Some(text) if !text.is_empty() => text.to_owned(),
+        _ => "-".to_owned(),
+    }
+}
+
+/// Describe `devices` for `scan`, marking the one `choose` would pick.
+pub fn scan_rows(def: &BoardDef, devices: &[KeyboardDeviceInfo], pid: Option<u16>) -> Vec<ScanRow> {
+    let chosen = choose(def, devices, pid).ok();
+    devices
+        .iter()
+        .map(|d| {
+            let product = def
+                .products
+                .iter()
+                .find(|p| parse_number(&p.pid).ok() == Some(u32::from(d.product_id)));
+            ScanRow {
+                vendor_id: d.vendor_id,
+                product_id: d.product_id,
+                role: product.map_or_else(
+                    || "other Keychron device (not this board; ignored unless --pid)".to_owned(),
+                    |p| p.role.split(';').next().unwrap_or(&p.role).to_owned(),
+                ),
+                known: product.is_some(),
+                selected: chosen.is_some_and(|c| std::ptr::eq(c, d)),
+                product: d.product.clone().unwrap_or_else(|| "?".to_owned()),
+                serial: display_serial(d.serial_number.as_deref()),
+            }
+        })
+        .collect()
+}
+
 /// `Device: VID:PID (role)` line printed before any write command.
 pub fn describe(def: &BoardDef, vendor_id: u16, pid: u16) -> String {
     let role = def
@@ -135,6 +184,46 @@ mod tests {
         assert_eq!(
             choose(&def, &devices, Some(0xd026)).unwrap().product_id,
             0xd026
+        );
+    }
+
+    #[test]
+    fn only_an_empty_serial_is_shown_as_a_dash() {
+        assert_eq!(display_serial(None), "-");
+        assert_eq!(display_serial(Some("")), "-");
+        for exact in ["0000", "0123456789ABCDEF", "A1B2C3"] {
+            assert_eq!(display_serial(Some(exact)), exact);
+        }
+    }
+
+    #[test]
+    fn scan_rows_label_unknown_devices_and_mark_the_selected_one() {
+        let def = BoardDef::embedded().unwrap();
+        let mut receiver = info(0xd026);
+        receiver.product = Some("Keychron Link-KM".into());
+        receiver.serial_number = Some("0123456789ABCDEF".into());
+        let mut board = info(0x12b0);
+        board.serial_number = Some("S123".into());
+        let devices = [receiver, board];
+        let rows = scan_rows(&def, &devices, None);
+        assert!(!rows[0].known && !rows[0].selected);
+        assert!(
+            rows[0]
+                .role
+                .starts_with("other Keychron device (not this board")
+        );
+        assert_eq!(rows[0].serial, "0123456789ABCDEF");
+        assert_eq!(rows[0].product, "Keychron Link-KM");
+        assert!(rows[1].known && rows[1].selected);
+        assert_eq!(rows[1].serial, "S123");
+        // --pid moves the selection
+        let rows = scan_rows(&def, &devices, Some(0xd026));
+        assert!(rows[0].selected && !rows[1].selected);
+        // nothing is selected when nothing would be opened
+        assert!(
+            scan_rows(&def, &devices[..1], None)
+                .iter()
+                .all(|r| !r.selected)
         );
     }
 

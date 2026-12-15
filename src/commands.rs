@@ -1,12 +1,15 @@
 //! Command implementations. They take a [`Board`] and an output writer so the
 //! tests can run them against the in-memory fake.
 
-use crate::backup::{self, Backup, SnapshotPhase};
+use crate::backup::{self, Backup, Difference, Place, SnapshotPhase};
 use crate::bindings;
 use crate::board::Board;
 use crate::board_def::BoardDef;
-use crate::macros;
+use crate::device;
+use crate::macros::{self, MacroAction};
+use crate::ui;
 use anyhow::{Context, Result, bail};
+use qmk_via_api::scan::KeyboardDeviceInfo;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -65,12 +68,25 @@ fn place(def: &BoardDef, row: u8, col: u8) -> String {
     }
 }
 
+/// `4 (0x0004)`
+fn number(value: u16) -> String {
+    format!("{value} (0x{value:04x})")
+}
+
+/// `KC_A (4)`
+fn named(def: &BoardDef, value: u16) -> String {
+    format!("{} ({value})", def.decode(value))
+}
+
 pub fn info(board: &dyn Board, def: &BoardDef, out: &mut dyn Write) -> Result<()> {
-    writeln!(out, "Board: {}", def.name)?;
-    writeln!(out, "Protocol version: {}", board.protocol_version()?)?;
-    writeln!(out, "Layers: {}", board.layer_count()?)?;
-    writeln!(out, "Matrix: {}x{}", def.matrix.rows, def.matrix.cols)?;
-    writeln!(out, "Macros (firmware): {}", board.macro_count()?)?;
+    let rows = [
+        ("Board", def.name.clone()),
+        ("Protocol version", board.protocol_version()?.to_string()),
+        ("Layers", board.layer_count()?.to_string()),
+        ("Matrix", format!("{}x{}", def.matrix.rows, def.matrix.cols)),
+        ("Macros (firmware)", board.macro_count()?.to_string()),
+    ];
+    write!(out, "{}", ui::key_values(&rows))?;
     Ok(())
 }
 
@@ -85,15 +101,18 @@ pub fn get(
     def.check_address(layer, row, col)?;
     let value = board.get_key(layer, row, col)?;
     let name = place(def, row, col);
-    let decoded = def.decode(value);
+    let decoded = ui::paint(ui::BOLD_CYAN, def.decode(value));
+    let value = number(value);
     match target {
         KeyTarget::Name(n) => writeln!(
             out,
-            "{n} (layer {layer}) = {value} (0x{value:04x})  {decoded}"
+            "{} (layer {layer}) = {value}  {decoded}",
+            ui::paint(ui::BOLD, n)
         )?,
         KeyTarget::Position(..) => writeln!(
             out,
-            "layer {layer} row {row} col {col} ({name}) = {value} (0x{value:04x})  {decoded}"
+            "layer {layer} row {row} col {col} ({}) = {value}  {decoded}",
+            ui::paint(ui::BOLD, name)
         )?,
     }
     Ok(())
@@ -120,7 +139,7 @@ fn unusual_cell(def: &BoardDef, row: u8, col: u8) -> Option<&'static str> {
     }
 }
 
-/// Write one key: show current/new, require `--yes`, snapshot, write, read
+/// Write one key: show current -> new, require `--yes`, snapshot, write, read
 /// back. Errors if the read-back differs.
 pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Write) -> Result<()> {
     let (row, col) = req.target.resolve(def)?;
@@ -128,20 +147,27 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
     let current = board.get_key(req.layer, row, col)?;
     writeln!(
         out,
-        "Current: layer {} {} (row {row}, col {col}) = {current} (0x{current:04x})  {}",
+        "Layer {} {} (row {row}, col {col}):",
         req.layer,
-        place(def, row, col),
-        def.decode(current)
+        ui::paint(ui::BOLD, place(def, row, col)),
     )?;
     writeln!(
         out,
-        "New:     {} (0x{:04x})  {}",
-        req.keycode,
-        req.keycode,
-        def.decode(req.keycode)
+        "  {}  {}  ->  {}  {}",
+        number(current),
+        def.decode(current),
+        ui::paint(ui::BOLD_GREEN, number(req.keycode)),
+        ui::paint(ui::BOLD_GREEN, def.decode(req.keycode)),
     )?;
     if let Some(reason) = unusual_cell(def, row, col) {
-        writeln!(out, "Warning: row {row}, col {col} is {reason}.")?;
+        writeln!(
+            out,
+            "{}",
+            ui::paint(
+                ui::YELLOW,
+                format!("Warning: row {row}, col {col} is {reason}.")
+            )
+        )?;
         if !req.force {
             bail!("refusing to write there without --force");
         }
@@ -157,7 +183,11 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
     let actual = match board.get_key(req.layer, row, col) {
         Ok(value) => value,
         Err(e) => {
-            writeln!(out, "Read-back after the write failed: {e}")?;
+            writeln!(
+                out,
+                "{}",
+                ui::paint(ui::RED, format!("Read-back after the write failed: {e}"))
+            )?;
             // Best effort: record whatever state the board is in.
             if let Err(snap) = req.snapshots.take(board, def, SnapshotPhase::Post, out) {
                 writeln!(out, "Post-snapshot also failed: {snap:#}")?;
@@ -167,12 +197,18 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
     };
     let verified = actual == req.keycode;
     if verified {
-        writeln!(out, "Write verified: OK")?;
+        writeln!(out, "Write verified: {}", ui::ok())?;
     } else {
         writeln!(
             out,
-            "Write MISMATCH: expected {}, read back {actual}",
-            req.keycode
+            "{}",
+            ui::paint(
+                ui::BOLD_RED,
+                format!(
+                    "Write MISMATCH: expected {}, read back {actual}",
+                    req.keycode
+                )
+            )
         )?;
     }
     req.snapshots.take(board, def, SnapshotPhase::Post, out)?;
@@ -185,19 +221,55 @@ pub fn set(board: &dyn Board, def: &BoardDef, req: &SetRequest, out: &mut dyn Wr
     Ok(())
 }
 
+/// First and last matrix column used by the keys of `half`.
+fn half_columns(def: &BoardDef, half: &str) -> Option<(u8, u8)> {
+    let cols = def.keys.iter().filter(|k| k.half == half).map(|k| k.col);
+    Some((cols.clone().min()?, cols.max()?))
+}
+
+/// Grid cell text for matrix position (`row`, `col`) of `half`.
+fn layout_cell(def: &BoardDef, half: &str, row: u8, col: u8) -> String {
+    let coordinate = |text: &str| ui::paint(ui::DIM, format!("{row},{col}{text}"));
+    if let Some(key) = def
+        .keys
+        .iter()
+        .find(|k| k.half == half && k.row == row && k.col == col)
+    {
+        return format!("{}\n{}", ui::paint(ui::BOLD, &key.name), coordinate(""));
+    }
+    let covered_by_wide_key = def.wide_keys.iter().any(|(name, cells)| {
+        cells.contains(&(row, col)) && def.lookup(name).ok() != Some((row, col))
+    });
+    let label = if covered_by_wide_key {
+        "wide"
+    } else if def.is_gap(row, col) {
+        "gap"
+    } else {
+        "-"
+    };
+    format!("{}\n{}", ui::paint(ui::DIM, label), coordinate(""))
+}
+
 pub fn layout(def: &BoardDef, out: &mut dyn Write) -> Result<()> {
     for half in ["left", "right"] {
-        writeln!(out, "\n=== {} HALF ===", half.to_uppercase())?;
-        for (row, names) in def.keys_by_half(half) {
-            let parts: Vec<String> = names
-                .iter()
-                .map(|n| {
-                    let (r, c) = def.lookup(n)?;
-                    Ok(format!("{n}@({r},{c})"))
-                })
-                .collect::<Result<_>>()?;
-            writeln!(out, "  Row {row}: {}", parts.join(", "))?;
+        writeln!(
+            out,
+            "\n{}",
+            ui::paint(ui::BOLD, format!("=== {} HALF ===", half.to_uppercase()))
+        )?;
+        let Some((first, last)) = half_columns(def, half) else {
+            continue;
+        };
+        let mut header = vec!["row".to_owned()];
+        header.extend((first..=last).map(|c| format!("col {c}")));
+        let header: Vec<&str> = header.iter().map(String::as_str).collect();
+        let mut table = ui::table(&header);
+        for row in 0..def.matrix.macro_row {
+            let mut cells = vec![ui::paint(ui::DIM, format!("R{row}\n"))];
+            cells.extend((first..=last).map(|col| layout_cell(def, half, row, col)));
+            table.add_row(cells);
         }
+        writeln!(out, "{}", ui::render(&table))?;
     }
     Ok(())
 }
@@ -206,15 +278,67 @@ pub fn find(def: &BoardDef, name: &str, out: &mut dyn Write) -> Result<()> {
     let hits = def.find_keycode(name);
     if hits.is_empty() {
         writeln!(out, "No known keycode matches.")?;
+        return Ok(());
     }
+    let mut table = ui::table(&["Dec", "Hex", "Name", "Note"]);
+    ui::align_right(&mut table, &[0]);
     for h in hits {
-        write!(out, "{:>6} (0x{:04x})  {}", h.value, h.value, h.name)?;
-        if let Some(note) = h.note {
-            write!(out, "  -- {note}")?;
-        }
-        writeln!(out)?;
+        table.add_row(vec![
+            h.value.to_string(),
+            format!("0x{:04x}", h.value),
+            ui::paint(ui::BOLD_CYAN, h.name),
+            ui::paint(ui::DIM, h.note.unwrap_or_default()),
+        ]);
     }
+    writeln!(out, "{}", ui::render(&table))?;
     Ok(())
+}
+
+/// How many differing entries a report lists before summarising the rest.
+const DIFFERENCE_LIMIT: usize = 20;
+
+/// Table of entries where the board differs from a backup: board value in
+/// red, backup value in green, both with decoded names.
+fn difference_table(def: &BoardDef, diffs: &[Difference]) -> String {
+    let mut table = ui::table(&["Layer", "Key", "Board", "Backup"]);
+    for d in diffs.iter().take(DIFFERENCE_LIMIT) {
+        let (layer, key) = match d.place {
+            Place::Key { layer, row, col } => (
+                layer.to_string(),
+                format!("{} (R{row} C{col})", place(def, row, col)),
+            ),
+            Place::MacroSlot(col) => ("-".to_owned(), format!("macro slot {col}")),
+            Place::Knob {
+                layer,
+                side,
+                direction,
+            } => (layer.to_string(), format!("{side} knob {direction}")),
+        };
+        let board = match (d.board, &d.error) {
+            (Some(value), _) => ui::paint(ui::RED, named(def, value)),
+            (None, error) => ui::paint(
+                ui::YELLOW,
+                format!("read error: {}", error.as_deref().unwrap_or("?")),
+            ),
+        };
+        table.add_row(vec![
+            layer,
+            key,
+            board,
+            ui::paint(ui::GREEN, named(def, d.backup)),
+        ]);
+    }
+    let mut text = ui::render(&table);
+    if diffs.len() > DIFFERENCE_LIMIT {
+        text.push_str(&format!(
+            "\n{}",
+            ui::paint(
+                ui::DIM,
+                format!("... and {} more", diffs.len() - DIFFERENCE_LIMIT)
+            )
+        ));
+    }
+    text
 }
 
 /// Write a backup, then read the file back from disk and verify it against
@@ -240,13 +364,18 @@ pub fn backup(
     let written = Backup::load(&path)?;
     let report = backup::verify(board, def, &written, true)?;
     if report.mismatches == 0 {
-        writeln!(out, "Verification: OK (0 mismatches)")?;
+        writeln!(out, "Verification: {} (0 mismatches)", ui::ok())?;
         Ok(())
     } else {
-        writeln!(out, "Verification: {} mismatches!", report.mismatches)?;
-        for d in report.details.iter().take(10) {
-            writeln!(out, "  {d}")?;
-        }
+        writeln!(
+            out,
+            "{}",
+            ui::paint(
+                ui::BOLD_RED,
+                format!("Verification: {} mismatches!", report.mismatches)
+            )
+        )?;
+        writeln!(out, "{}", difference_table(def, &report.details))?;
         bail!("backup verification found {} mismatches", report.mismatches)
     }
 }
@@ -254,14 +383,21 @@ pub fn backup(
 pub fn verify(board: &dyn Board, def: &BoardDef, file: &Path, out: &mut dyn Write) -> Result<()> {
     let data = Backup::load(file)?;
     let report = backup::verify(board, def, &data, true)?;
-    writeln!(out, "Mismatches: {}", report.mismatches)?;
-    for d in report.details.iter().take(20) {
-        writeln!(out, "  {d}")?;
-    }
+    let style = if report.mismatches == 0 {
+        ui::GREEN
+    } else {
+        ui::RED
+    };
+    writeln!(
+        out,
+        "{}",
+        ui::paint(style, format!("Mismatches: {}", report.mismatches))
+    )?;
     if report.mismatches == 0 {
-        writeln!(out, "Backup verified: OK")?;
+        writeln!(out, "Backup verified: {}", ui::ok())?;
         Ok(())
     } else {
+        writeln!(out, "{}", difference_table(def, &report.details))?;
         bail!(
             "board differs from {} in {} places",
             file.display(),
@@ -283,26 +419,43 @@ pub fn restore(
     data.check_shape(def)?;
     if dry_run {
         let report = backup::restore(board, def, &data, true)?;
+        let style = if report.differing.is_empty() && report.errors.is_empty() {
+            ui::GREEN
+        } else {
+            ui::YELLOW
+        };
         writeln!(
             out,
-            "Dry run: {} entries differ from {} ({} unchanged); nothing written.",
-            report.differing.len(),
-            file.display(),
-            report.unchanged
+            "{}",
+            ui::paint(
+                style,
+                format!(
+                    "Dry run: {} entries differ from {} ({} unchanged); nothing written.",
+                    report.differing.len(),
+                    file.display(),
+                    report.unchanged
+                )
+            )
         )?;
-        for d in report.differing.iter().take(20) {
-            writeln!(out, "  {d}")?;
+        if !report.differing.is_empty() {
+            writeln!(out, "{}", difference_table(def, &report.differing))?;
         }
         for e in report.errors.iter().take(10) {
-            writeln!(out, "  {e}")?;
+            writeln!(out, "  {}", ui::paint(ui::RED, e))?;
         }
         return Ok(());
     }
     if !yes {
         writeln!(
             out,
-            "WARNING: this will overwrite the keyboard keymap with {}.",
-            file.display()
+            "{}",
+            ui::paint(
+                ui::YELLOW,
+                format!(
+                    "WARNING: this will overwrite the keyboard keymap with {}.",
+                    file.display()
+                )
+            )
         )?;
         writeln!(out, "Run with --yes to confirm (or --dry-run to preview).")?;
         return Ok(());
@@ -316,15 +469,23 @@ pub fn restore(
     )?;
     writeln!(out, "Macro slot row: not written")?;
     if !report.errors.is_empty() {
-        writeln!(out, "Write errors: {}", report.errors.len())?;
+        writeln!(
+            out,
+            "{}",
+            ui::paint(ui::RED, format!("Write errors: {}", report.errors.len()))
+        )?;
         for e in report.errors.iter().take(10) {
-            writeln!(out, "  {e}")?;
+            writeln!(out, "  {}", ui::paint(ui::RED, e))?;
         }
     }
     if report.aborted {
         writeln!(
             out,
-            "Aborted after 5 consecutive write errors; no read-back was done."
+            "{}",
+            ui::paint(
+                ui::BOLD_RED,
+                "Aborted after 5 consecutive write errors; no read-back was done."
+            )
         )?;
         bail!(
             "restore aborted: {} write errors, {} entries not attempted",
@@ -333,19 +494,28 @@ pub fn restore(
         );
     }
     if report.readback.mismatches == 0 {
-        writeln!(out, "Read-back: OK (0 mismatches)")?;
+        writeln!(out, "Read-back: {} (0 mismatches)", ui::ok())?;
     } else {
-        writeln!(out, "Read-back: {} MISMATCHES", report.readback.mismatches)?;
-        for d in report.readback.details.iter().take(20) {
-            writeln!(out, "  {d}")?;
-        }
+        writeln!(
+            out,
+            "{}",
+            ui::paint(
+                ui::BOLD_RED,
+                format!("Read-back: {} MISMATCHES", report.readback.mismatches)
+            )
+        )?;
+        writeln!(out, "{}", difference_table(def, &report.readback.details))?;
     }
     if let Some(encoders) = &data.encoders {
         let differ = backup::encoder_differences(board, def, encoders).len();
         if differ > 0 {
             writeln!(
                 out,
-                "Knob bindings: {differ} differ; not restored (use Keychron Launcher)"
+                "{}",
+                ui::paint(
+                    ui::YELLOW,
+                    format!("Knob bindings: {differ} differ; not restored (use Keychron Launcher)")
+                )
             )?;
         }
     }
@@ -367,25 +537,46 @@ pub fn encoder_get(board: &dyn Board, def: &BoardDef, out: &mut dyn Write) -> Re
         "Encoder ids: left knob = {}, right knob = {} (ccw / cw)",
         def.encoders.left.id, def.encoders.right.id
     )?;
+    let mut table = ui::table(&["Layer", "Left ccw", "Left cw", "Right ccw", "Right cw"]);
+    ui::align_right(&mut table, &[0]);
     for (layer, e) in &encoders {
-        for (side, id, [ccw, cw]) in [
-            ("left", def.encoders.left.id, e.left),
-            ("right", def.encoders.right.id, e.right),
-        ] {
-            writeln!(
-                out,
-                "layer {layer} {side:<5} (encoder {id}): ccw {} ({ccw})  cw {} ({cw})",
-                def.decode(ccw),
-                def.decode(cw)
-            )?;
-        }
+        let mut cells = vec![layer.to_string()];
+        cells.extend(
+            [e.left[0], e.left[1], e.right[0], e.right[1]]
+                .into_iter()
+                .map(|v| {
+                    format!(
+                        "{} {}",
+                        ui::paint(ui::BOLD_CYAN, def.decode(v)),
+                        ui::paint(ui::DIM, format!("({v})"))
+                    )
+                }),
+        );
+        table.add_row(cells);
     }
+    writeln!(out, "{}", ui::render(&table))?;
     writeln!(
         out,
-        "Note: this tool has no encoder write; raw encoder writes read back but do not \
-         change what the knob sends. Use Keychron Launcher."
+        "{}",
+        ui::paint(
+            ui::DIM,
+            "Note: this tool has no encoder write; raw encoder writes read back but do not \
+             change what the knob sends. Use Keychron Launcher."
+        )
     )?;
     Ok(())
+}
+
+/// Colour for an action kind in `macro get`.
+fn action_style(action: &MacroAction) -> anstyle::Style {
+    match action {
+        MacroAction::Tap(_) => ui::CYAN,
+        MacroAction::Down(_) => ui::GREEN,
+        MacroAction::Up(_) => ui::YELLOW,
+        MacroAction::DelayMs(_) => ui::BLUE,
+        MacroAction::Text(_) => ui::BOLD,
+        MacroAction::Malformed(_) => ui::BOLD_RED,
+    }
 }
 
 pub fn macro_get(board: &dyn Board, def: &BoardDef, raw: bool, out: &mut dyn Write) -> Result<()> {
@@ -397,8 +588,17 @@ pub fn macro_get(board: &dyn Board, def: &BoardDef, raw: bool, out: &mut dyn Wri
         "Macro buffer: {} bytes, {used} non-zero; firmware reports {count} macros",
         bytes.len()
     )?;
-    for line in macros::render_buffer(def, &bytes, count) {
-        writeln!(out, "{line}")?;
+    for (i, actions) in macros::decode_buffer(&bytes, count).iter().enumerate() {
+        let index = ui::paint(ui::BOLD, format!("{i})"));
+        if actions.is_empty() {
+            writeln!(out, "{index} {}", ui::paint(ui::DIM, "EMPTY"))?;
+        } else {
+            let steps: Vec<String> = actions
+                .iter()
+                .map(|a| ui::paint(action_style(a), macros::render_action(def, a)))
+                .collect();
+            writeln!(out, "{index} {}", steps.join("; "))?;
+        }
     }
     if raw {
         writeln!(out, "Raw: {}", macros::hex(&bytes))?;
@@ -406,7 +606,8 @@ pub fn macro_get(board: &dyn Board, def: &BoardDef, raw: bool, out: &mut dyn Wri
     Ok(())
 }
 
-/// Render the bindings markdown for `data` into `output`.
+/// Render the bindings markdown for `data` into `output`. The file is plain
+/// markdown; only the status line printed to `out` is styled.
 pub fn docs(
     def: &BoardDef,
     data: &Backup,
@@ -424,55 +625,118 @@ pub fn docs(
     Ok(())
 }
 
+pub fn scan(
+    def: &BoardDef,
+    devices: &[KeyboardDeviceInfo],
+    pid: Option<u16>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    if devices.is_empty() {
+        writeln!(out, "No {:#06x} keyboards found.", def.vendor_id)?;
+        return Ok(());
+    }
+    let mut table = ui::table(&["Sel", "VID", "PID", "Role", "Product", "Serial"]);
+    for row in device::scan_rows(def, devices, pid) {
+        let dim = |text: String| {
+            if row.known {
+                text
+            } else {
+                ui::paint(ui::DIM, text)
+            }
+        };
+        table.add_row(vec![
+            if row.selected {
+                ui::paint(ui::BOLD_GREEN, "*")
+            } else {
+                String::new()
+            },
+            format!("{:#06x}", row.vendor_id),
+            format!("{:#06x}", row.product_id),
+            dim(row.role),
+            row.product,
+            row.serial,
+        ]);
+    }
+    writeln!(out, "{}", ui::render(&table))?;
+    writeln!(
+        out,
+        "{}",
+        ui::paint(ui::DIM, "* = the device the other commands open by default")
+    )?;
+    Ok(())
+}
+
 pub fn board_summary(def: &BoardDef, out: &mut dyn Write) -> Result<()> {
-    writeln!(out, "{} ({}, schema 1)", def.name, def.id)?;
-    writeln!(out, "Vendor id: {:#06x}", def.vendor_id)?;
+    let mut rows: Vec<(String, String)> = vec![
+        (
+            "Board".into(),
+            format!("{} ({}, schema 1)", def.name, def.id),
+        ),
+        ("Vendor id".into(), format!("{:#06x}", def.vendor_id)),
+    ];
     for p in &def.products {
-        writeln!(out, "Product {}: {}", p.pid, p.role)?;
+        rows.push((format!("Product {}", p.pid), p.role.clone()));
     }
-    writeln!(
-        out,
-        "Firmware: {} (VIA protocol {}, usage page {})",
-        def.firmware.family, def.firmware.via_protocol, def.firmware.via_usage_page
-    )?;
-    writeln!(
-        out,
-        "Matrix: {} rows x {} cols, macro row {} with {} slots",
-        def.matrix.rows, def.matrix.cols, def.matrix.macro_row, def.matrix.macro_slots
-    )?;
-    writeln!(
-        out,
-        "Layers: {} (primary {}, fn {})",
-        def.layers.count, def.layers.primary, def.layers.fn_layer
-    )?;
+    rows.push((
+        "Firmware".into(),
+        format!(
+            "{} (VIA protocol {}, usage page {})",
+            def.firmware.family, def.firmware.via_protocol, def.firmware.via_usage_page
+        ),
+    ));
+    rows.push((
+        "Matrix".into(),
+        format!(
+            "{} rows x {} cols, macro row {} with {} slots",
+            def.matrix.rows, def.matrix.cols, def.matrix.macro_row, def.matrix.macro_slots
+        ),
+    ));
+    rows.push((
+        "Layers".into(),
+        format!(
+            "{} (primary {}, fn {})",
+            def.layers.count, def.layers.primary, def.layers.fn_layer
+        ),
+    ));
     for (n, role) in &def.layers.roles {
-        writeln!(out, "  layer {n}: {role}")?;
+        rows.push((String::new(), format!("  layer {n}: {role}")));
     }
-    writeln!(
-        out,
-        "Physical keys: {} ({} gaps, {} wide keys)",
-        def.keys.len(),
-        def.gaps.len(),
-        def.wide_keys.len()
-    )?;
-    writeln!(
-        out,
-        "Encoders: left id {} (click {}), right id {} (click {}); writes take effect: {}",
-        def.encoders.left.id,
-        def.encoders.left.click,
-        def.encoders.right.id,
-        def.encoders.right.click,
-        def.encoders.writes_take_effect
-    )?;
-    writeln!(
-        out,
-        "Keycode tables: {} standard, {} zmk, {} rgb; watchlist {} entries",
-        def.keycodes.standard.len(),
-        def.keycodes.zmk.len(),
-        def.keycodes.rgb.len(),
-        def.watchlist.len()
-    )?;
-    writeln!(out, "Mod-tap decode: {}", def.encodings.mod_tap.status)?;
+    rows.push((
+        "Physical keys".into(),
+        format!(
+            "{} ({} gaps, {} wide keys)",
+            def.keys.len(),
+            def.gaps.len(),
+            def.wide_keys.len()
+        ),
+    ));
+    rows.push((
+        "Encoders".into(),
+        format!(
+            "left id {} (click {}), right id {} (click {}); writes take effect: {}",
+            def.encoders.left.id,
+            def.encoders.left.click,
+            def.encoders.right.id,
+            def.encoders.right.click,
+            def.encoders.writes_take_effect
+        ),
+    ));
+    rows.push((
+        "Keycode tables".into(),
+        format!(
+            "{} standard, {} zmk, {} rgb; watchlist {} entries",
+            def.keycodes.standard.len(),
+            def.keycodes.zmk.len(),
+            def.keycodes.rgb.len(),
+            def.watchlist.len()
+        ),
+    ));
+    rows.push((
+        "Mod-tap decode".into(),
+        def.encodings.mod_tap.status.clone(),
+    ));
+    let borrowed: Vec<(&str, String)> = rows.iter().map(|(l, v)| (l.as_str(), v.clone())).collect();
+    write!(out, "{}", ui::key_values(&borrowed))?;
     Ok(())
 }
 
@@ -493,10 +757,21 @@ mod tests {
         }
     }
 
+    /// Output with escape codes removed.
     fn run<F: FnOnce(&mut dyn Write) -> Result<()>>(f: F) -> (Result<()>, String) {
+        let (r, raw) = run_raw(f);
+        (r, ui::strip(&raw))
+    }
+
+    /// Output as the command wrote it, escape codes included.
+    fn run_raw<F: FnOnce(&mut dyn Write) -> Result<()>>(f: F) -> (Result<()>, String) {
         let mut buf = Vec::new();
         let r = f(&mut buf);
         (r, String::from_utf8(buf).unwrap())
+    }
+
+    fn words(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     fn snapshot_names(dir: &Path) -> Vec<String> {
@@ -774,7 +1049,10 @@ mod tests {
         let (r, text) = run(|o| restore(&board, &d, &file, true, false, &snaps, o));
         assert!(r.is_err());
         assert!(text.contains("Read-back: 1 MISMATCHES"), "{text}");
-        assert!(text.contains("L1 R2 C3: expected 5, got 0"));
+        assert!(
+            text.contains("w (R2 C3)") && text.contains("KC_NO (0)"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -813,8 +1091,20 @@ mod tests {
         board.seed_encoder(2, 1, true, 169);
         let (r, text) = run(|o| encoder_get(&board, &d, o));
         r.unwrap();
-        assert_eq!(text.lines().filter(|l| l.starts_with("layer ")).count(), 8);
-        assert!(text.contains("layer 2 left  (encoder 1): ccw KC_VOLD (170)  cw KC_VOLU (169)"));
+        let row = text
+            .lines()
+            .find(|l| l.trim_start().starts_with("2 "))
+            .unwrap();
+        assert_eq!(
+            words(row),
+            "2 KC_VOLD (170) KC_VOLU (169) KC_NO (0) KC_NO (0)"
+        );
+        assert_eq!(
+            text.lines()
+                .filter(|l| l.trim_start().starts_with(char::is_numeric))
+                .count(),
+            4
+        );
         assert!(text.contains("no encoder write"));
     }
 
@@ -846,7 +1136,11 @@ mod tests {
         let d = def();
         let (r, text) = run(|o| find(&d, "sysreq", o));
         r.unwrap();
-        assert!(text.contains("   154 (0x009a)  KC_SYSREQ  -- "), "{text}");
+        assert!(
+            words(&text).contains("154 0x009a KC_SYSREQ Distinct HID usage"),
+            "{text}"
+        );
+        assert!(words(&text).starts_with("Dec Hex Name Note"), "{text}");
         let (_, none) = run(|o| find(&d, "zzzzzz", o));
         assert_eq!(none, "No known keycode matches.\n");
     }
@@ -857,8 +1151,14 @@ mod tests {
         let (r, text) = run(|o| layout(&d, o));
         r.unwrap();
         assert!(text.contains("=== LEFT HALF ==="));
-        assert!(text.contains("Row 0: knob_left@(0,0), esc@(0,1)"));
-        assert!(text.contains("knob_right@(0,16)"));
+        assert!(text.contains("=== RIGHT HALF ==="));
+        let words = words(&text);
+        assert!(words.contains("R0 knob_left esc f1"), "{text}");
+        assert!(words.contains("0,0 0,1 0,2"), "{text}");
+        assert!(words.contains("arrow_down arrow_right"), "{text}");
+        // gaps and the second cell of a wide key are shown, not skipped
+        assert!(words.contains("shift_left wide z"), "{text}");
+        assert!(words.contains("fn_left gap option_left"), "{text}");
     }
 
     #[test]
@@ -867,16 +1167,168 @@ mod tests {
         let board = FakeBoard::new(&d);
         let (r, text) = run(|o| info(&board, &d, o));
         r.unwrap();
-        assert!(text.contains("Protocol version: 12") && text.contains("Matrix: 6x17"));
+        assert!(words(&text).contains("Protocol version: 12"), "{text}");
+        assert!(words(&text).contains("Matrix: 6x17"), "{text}");
         board.seed_macro_count(16);
         let (r, text) = run(|o| info(&board, &d, o));
         r.unwrap();
-        assert!(text.contains("Macros (firmware): 16"), "{text}");
+        assert!(words(&text).contains("Macros (firmware): 16"), "{text}");
         let (r, text) = run(|o| board_summary(&d, o));
         r.unwrap();
         assert!(
-            text.contains("Physical keys: 91 (11 gaps, 6 wide keys)"),
+            words(&text).contains("Physical keys: 91 (11 gaps, 6 wide keys)"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn styled_output_has_escape_codes_that_strip_cleanly() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let (r, raw) = run_raw(|o| find(&d, "sysreq", o));
+        r.unwrap();
+        assert!(raw.contains('\x1b'));
+        assert!(!ui::strip(&raw).contains('\x1b'));
+        let (r, raw) = run_raw(|o| layout(&d, o));
+        r.unwrap();
+        assert!(raw.contains('\x1b'));
+        let (r, raw) = run_raw(|o| encoder_get(&board, &d, o));
+        r.unwrap();
+        assert!(raw.contains('\x1b'));
+    }
+
+    #[test]
+    fn set_preview_shows_current_to_new_and_warnings() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        board.seed_key(2, 0, 14, 0);
+        let dir = tempfile::tempdir().unwrap();
+        let (r, text) = run(|o| {
+            set(
+                &board,
+                &d,
+                &set_req(&d, false, policy(dir.path(), false)),
+                o,
+            )
+        });
+        r.unwrap();
+        assert!(
+            words(&text).contains("0 (0x0000) KC_NO -> 71 (0x0047)"),
+            "{text}"
+        );
+        let mut req = set_req(&d, false, policy(dir.path(), false));
+        req.target = KeyTarget::Position(1, 15);
+        let (r, raw) = run_raw(|o| set(&board, &d, &req, o));
+        assert!(r.is_err());
+        let warning = raw.lines().find(|l| l.contains("Warning:")).unwrap();
+        assert!(warning.contains("\x1b[33m"), "yellow: {warning:?}");
+    }
+
+    #[test]
+    fn verify_and_dry_run_tables_list_decoded_board_and_backup_values() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.json");
+        let mut data = backup::read_board(&board, &d, "x").unwrap();
+        data.layers[2][0][1] = 41; // esc
+        data.save(&file).unwrap();
+        let (r, text) = run(|o| verify(&board, &d, &file, o));
+        assert!(r.is_err());
+        assert!(words(&text).contains("Mismatches: 1"), "{text}");
+        assert!(words(&text).contains("Layer Key Board Backup"), "{text}");
+        assert!(
+            words(&text).contains("2 esc (R0 C1) KC_NO (0) KC_ESC (41)"),
+            "{text}"
+        );
+        let snaps = policy(&dir.path().join("snaps"), false);
+        let (r, raw) = run_raw(|o| restore(&board, &d, &file, false, true, &snaps, o));
+        r.unwrap();
+        assert!(
+            raw.contains("\x1b[31m") && raw.contains("\x1b[32m"),
+            "red and green: {raw:?}"
+        );
+        assert!(words(&ui::strip(&raw)).contains("2 esc (R0 C1) KC_NO (0) KC_ESC (41)"));
+        // a matching board: green zero summary and no table
+        board.seed_key(2, 0, 1, 41);
+        let (r, raw) = run_raw(|o| verify(&board, &d, &file, o));
+        r.unwrap();
+        assert!(raw.contains("\x1b[32mMismatches: 0"), "{raw:?}");
+    }
+
+    #[test]
+    fn files_written_by_the_tool_never_contain_escape_codes() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("b.json");
+        let (r, raw) = run_raw(|o| backup(&board, &d, &file, true, "wired_usb", o));
+        r.unwrap();
+        assert!(raw.contains('\x1b'), "status text is styled");
+        let snaps = policy(&dir.path().join("snaps"), true);
+        let (r, _) = run(|o| snaps.take(&board, &d, SnapshotPhase::Pre, o));
+        r.unwrap();
+        let md = dir.path().join("bindings.md");
+        let data = Backup::load(&file).unwrap();
+        let (r, _) = run_raw(|o| docs(&d, &data, "b.json", &md, None, o));
+        r.unwrap();
+        let mut files = vec![file, md];
+        files.extend(
+            std::fs::read_dir(dir.path().join("snaps"))
+                .unwrap()
+                .map(|e| e.unwrap().path()),
+        );
+        assert_eq!(files.len(), 3);
+        for path in files {
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(!bytes.contains(&0x1b), "escape byte in {}", path.display());
+        }
+    }
+
+    #[test]
+    fn macro_get_text_is_unchanged_by_styling() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let bytes = [
+            1, 1, 4, 1, 4, b'5', b'0', b'|', b'h', b'i', 0, 1, 2, 225, 1, 3, 225,
+        ];
+        board.seed_macro_bytes(&bytes);
+        board.seed_macro_count(4);
+        let (r, text) = run(|o| macro_get(&board, &d, false, o));
+        r.unwrap();
+        let expected: Vec<String> = macros::render_buffer(&d, &bytes, 4);
+        let got: Vec<&str> = text.lines().skip(1).collect();
+        assert_eq!(got, expected, "{text}");
+        let (_, raw) = run_raw(|o| macro_get(&board, &d, false, o));
+        assert!(raw.contains("\x1b[36mTap(KC_A)"), "{raw:?}");
+    }
+
+    #[test]
+    fn scan_marks_the_default_device_and_the_other_ones() {
+        use qmk_via_api::scan::KeyboardDeviceInfo;
+        let d = def();
+        let info = |pid: u16, product: &str, serial: &str| KeyboardDeviceInfo {
+            vendor_id: 0x3434,
+            product_id: pid,
+            usage_page: 0xff60,
+            manufacturer: None,
+            product: Some(product.into()),
+            serial_number: Some(serial.into()),
+        };
+        let devices = [
+            info(0xd026, "Keychron Link-KM", "0123456789ABCDEF"),
+            info(0x12b0, "Q11 Ultra 8K", ""),
+        ];
+        let (r, text) = run(|o| scan(&d, &devices, None, o));
+        r.unwrap();
+        let words = words(&text);
+        assert!(
+            words.contains("0x3434 0xd026 other Keychron device (not this board; ignored unless --pid) Keychron Link-KM 0123456789ABCDEF"),
+            "{text}"
+        );
+        assert!(words.contains("* 0x3434 0x12b0"), "{text}");
+        assert!(words.contains("Q11 Ultra 8K -"), "{text}");
+        let (_, none) = run(|o| scan(&d, &[], None, o));
+        assert!(none.starts_with("No 0x3434 keyboards found."));
     }
 }
