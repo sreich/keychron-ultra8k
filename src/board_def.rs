@@ -34,7 +34,7 @@ pub struct Matrix {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct KeyDef {
+pub struct KeyCell {
     pub name: String,
     pub row: u8,
     pub col: u8,
@@ -114,7 +114,7 @@ struct RawBoardDef {
     firmware: Firmware,
     matrix: Matrix,
     layers: RawLayers,
-    keys: Vec<KeyDef>,
+    keys: Vec<KeyCell>,
     gaps: Vec<[u8; 2]>,
     wide_keys: BTreeMap<String, Vec<[u8; 2]>>,
     encoders: Encoders,
@@ -151,7 +151,7 @@ pub struct BoardDef {
     pub firmware: Firmware,
     pub matrix: Matrix,
     pub layers: LayerInfo,
-    pub keys: Vec<KeyDef>,
+    pub keys: Vec<KeyCell>,
     pub gaps: Vec<(u8, u8)>,
     pub wide_keys: BTreeMap<String, Vec<(u8, u8)>>,
     pub encoders: Encoders,
@@ -349,14 +349,14 @@ impl BoardDef {
 
     /// Key names in a row, left to right.
     pub fn keys_in_row(&self, row: u8) -> Vec<&str> {
-        let mut keys: Vec<&KeyDef> = self.keys.iter().filter(|k| k.row == row).collect();
+        let mut keys: Vec<&KeyCell> = self.keys.iter().filter(|k| k.row == row).collect();
         keys.sort_by_key(|k| k.col);
         keys.into_iter().map(|k| k.name.as_str()).collect()
     }
 
     /// `{row: [key names left to right]}` for `"left"` or `"right"`.
     pub fn keys_by_half(&self, half: &str) -> BTreeMap<u8, Vec<&str>> {
-        let mut rows: BTreeMap<u8, Vec<&KeyDef>> = BTreeMap::new();
+        let mut rows: BTreeMap<u8, Vec<&KeyCell>> = BTreeMap::new();
         for k in self.keys.iter().filter(|k| k.half == half) {
             rows.entry(k.row).or_default().push(k);
         }
@@ -369,8 +369,8 @@ impl BoardDef {
     }
 
     /// Keys sorted by matrix position (row, then col).
-    pub fn keys_by_position(&self) -> Vec<&KeyDef> {
-        let mut keys: Vec<&KeyDef> = self.keys.iter().collect();
+    pub fn keys_by_position(&self) -> Vec<&KeyCell> {
+        let mut keys: Vec<&KeyCell> = self.keys.iter().collect();
         keys.sort_by_key(|k| (k.row, k.col));
         keys
     }
