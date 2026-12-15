@@ -189,18 +189,26 @@ pub fn find(def: &BoardDef, name: &str, out: &mut dyn Write) -> Result<()> {
 }
 
 /// Write a backup, then read the file back from disk and verify it against
-/// the board. Errors if anything differs.
+/// the board. Errors if anything differs. With `keep_existing` an existing
+/// file is never replaced (a `-1`, `-2`, ... suffix is added); otherwise
+/// `path` is overwritten.
 pub fn backup(
     board: &dyn Board,
     def: &BoardDef,
     path: &Path,
+    keep_existing: bool,
     source: &str,
     out: &mut dyn Write,
 ) -> Result<()> {
     let data = backup::read_board(board, def, source)?;
-    data.save(path)?;
+    let path = if keep_existing {
+        data.save_new(path)?
+    } else {
+        data.save(path)?;
+        path.to_path_buf()
+    };
     writeln!(out, "Backup written to: {}", path.display())?;
-    let written = Backup::load(path)?;
+    let written = Backup::load(&path)?;
     let report = backup::verify(board, def, &written, true)?;
     if report.mismatches == 0 {
         writeln!(out, "Verification: OK (0 mismatches)")?;
@@ -702,10 +710,18 @@ mod tests {
         board.seed_key(0, 0, 1, 41);
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("out/b.json");
-        let (r, text) = run(|o| backup(&board, &d, &file, "wired_usb", o));
+        let (r, text) = run(|o| backup(&board, &d, &file, true, "wired_usb", o));
         r.unwrap();
         assert!(text.contains("Verification: OK (0 mismatches)"), "{text}");
         assert!(file.exists());
+        // a second default-named backup keeps the first
+        let (r, text) = run(|o| backup(&board, &d, &file, true, "wired_usb", o));
+        r.unwrap();
+        assert!(text.contains("b-1.json"), "{text}");
+        assert!(dir.path().join("out/b.json").exists());
+        // an explicit path is overwritten
+        let (r, _) = run(|o| backup(&board, &d, &file, false, "wired_usb", o));
+        r.unwrap();
         let (r, text) = run(|o| verify(&board, &d, &file, o));
         r.unwrap();
         assert!(text.contains("Backup verified: OK"));

@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail, ensure};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Rotation bindings of one layer: `[counter-clockwise, clockwise]` per knob.
@@ -62,6 +63,40 @@ impl Backup {
         std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
     }
 
+    /// Write to `path`, or to `path` with `-1`, `-2`, ... added before the
+    /// extension if that name exists. Never overwrites; returns the path used.
+    pub fn save_new(&self, path: &Path) -> Result<PathBuf> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        let mut text = serde_json::to_string_pretty(self)?;
+        text.push('\n');
+        for attempt in 0..10_000u32 {
+            let candidate = if attempt == 0 {
+                path.to_path_buf()
+            } else {
+                numbered(path, attempt)
+            };
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(mut file) => {
+                    file.write_all(text.as_bytes())
+                        .with_context(|| format!("writing {}", candidate.display()))?;
+                    return Ok(candidate);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    return Err(e).with_context(|| format!("creating {}", candidate.display()));
+                }
+            }
+        }
+        bail!("no free file name near {}", path.display())
+    }
+
     /// Check the backup has the shape of `def` before it is used for writes.
     pub fn check_shape(&self, def: &BoardDef) -> Result<()> {
         ensure!(!self.layers.is_empty(), "backup has no layers");
@@ -83,6 +118,18 @@ impl Backup {
         }
         Ok(())
     }
+}
+
+/// `dir/name.json` -> `dir/name-N.json`.
+fn numbered(path: &Path, n: u32) -> PathBuf {
+    let stem = path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let name = match path.extension() {
+        Some(ext) => format!("{stem}-{n}.{}", ext.to_string_lossy()),
+        None => format!("{stem}-{n}"),
+    };
+    path.with_file_name(name)
 }
 
 fn layer_limit(def: &BoardDef) -> usize {
@@ -210,7 +257,8 @@ pub fn snapshot_path(dir: &Path, phase: SnapshotPhase) -> PathBuf {
     ))
 }
 
-/// Write a full snapshot (keymap + encoders) of the current board state.
+/// Write a full snapshot (keymap + encoders) of the current board state to a
+/// new file; an existing snapshot is never replaced.
 pub fn snapshot(
     board: &dyn Board,
     def: &BoardDef,
@@ -218,9 +266,7 @@ pub fn snapshot(
     dir: &Path,
     source: &str,
 ) -> Result<PathBuf> {
-    let path = snapshot_path(dir, phase);
-    read_board(board, def, source)?.save(&path)?;
-    Ok(path)
+    read_board(board, def, source)?.save_new(&snapshot_path(dir, phase))
 }
 
 /// Result of comparing a backup with the board.
@@ -705,6 +751,38 @@ mod tests {
                 .unwrap()
                 .ends_with("-post.json")
         );
+    }
+
+    #[test]
+    fn save_new_never_overwrites_and_numbers_collisions() {
+        let d = def();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keymap-backup-2026-01-01.json");
+        let mut first = blank_backup(&d);
+        first.layers[0][0][1] = 1;
+        let mut second = blank_backup(&d);
+        second.layers[0][0][1] = 2;
+        let a = first.save_new(&path).unwrap();
+        let b = second.save_new(&path).unwrap();
+        let c = second.save_new(&path).unwrap();
+        assert_eq!(a, path);
+        assert_eq!(b, dir.path().join("keymap-backup-2026-01-01-1.json"));
+        assert_eq!(c, dir.path().join("keymap-backup-2026-01-01-2.json"));
+        assert_eq!(Backup::load(&a).unwrap().layers[0][0][1], 1);
+        assert_eq!(Backup::load(&b).unwrap().layers[0][0][1], 2);
+    }
+
+    #[test]
+    fn two_snapshots_in_the_same_second_both_survive() {
+        let d = def();
+        let board = FakeBoard::new(&d);
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = std::collections::BTreeSet::new();
+        for _ in 0..4 {
+            paths.insert(snapshot(&board, &d, SnapshotPhase::Pre, dir.path(), "x").unwrap());
+        }
+        assert_eq!(paths.len(), 4);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
     }
 
     #[test]

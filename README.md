@@ -99,7 +99,8 @@ do not change what the knob sends on this keyboard (see
 - Every write takes a **pre** and a **post** snapshot (a full backup including the knob
   bindings) in `$XDG_DATA_HOME/keychron-ultra8k/snapshots`
   (`~/.local/share/keychron-ultra8k/snapshots`). Change it with `--snapshot-dir DIR`;
-  skip with `--no-snapshot`. If the pre-snapshot cannot be written, nothing is written to
+  skip with `--no-snapshot`. Snapshots and the default `backup` file name are never
+  overwritten (a `-1`, `-2` suffix is added); `backup -o FILE` does overwrite `FILE`. If the pre-snapshot cannot be written, nothing is written to
   the keyboard.
 - `restore` writes only keymap entries that differ from the board, stops after 5
   consecutive write errors, and never writes the macro-slot row (it reads `KC_NO` and is

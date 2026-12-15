@@ -54,7 +54,8 @@ pub enum Command {
     Set(SetArgs),
     /// Back up the keymap, macro slots and encoders to JSON, then verify the file
     Backup {
-        /// Output path (default: ./keymap-backup-YYYY-MM-DD.json)
+        /// Output path, overwritten if it exists (default: ./keymap-backup-YYYY-MM-DD.json,
+        /// never overwritten: -1, -2 ... is added)
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
@@ -324,8 +325,9 @@ pub fn dispatch_connected(
             out,
         ),
         Command::Backup { output } => {
+            let keep_existing = output.is_none();
             let path = output.clone().unwrap_or_else(backup::default_backup_path);
-            commands::backup(board, def, &path, source, out)
+            commands::backup(board, def, &path, keep_existing, source, out)
         }
         Command::Verify { file } => commands::verify(board, def, file, out),
         Command::Restore(args) => commands::restore(
