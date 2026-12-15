@@ -5,6 +5,7 @@ use crate::board::Board;
 use crate::board_def::{BoardDef, parse_number};
 use crate::commands::{self, KeyTarget, SetRequest, SnapshotPolicy};
 use crate::device;
+use crate::layout;
 use crate::ui;
 use anyhow::{Result, bail};
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
@@ -65,8 +66,9 @@ pub enum Command {
     Scan,
     /// Show protocol version, layer count and matrix size
     Info,
-    /// Print the physical layout with matrix coordinates
-    Layout,
+    /// Print the keyboard grid with matrix coordinates, coloured by key role, or by the
+    /// bindings of a backup file (--from) or the board (--live)
+    Layout(LayoutArgs),
     /// Look up keycode values by name or note, e.g. `find sysrq`
     Find {
         /// Case-insensitive substring
@@ -222,6 +224,20 @@ pub struct RestoreArgs {
 }
 
 #[derive(Debug, Args)]
+#[command(group(ArgGroup::new("source").args(["from", "live"])))]
+pub struct LayoutArgs {
+    /// Colour the keys by their bindings in this keymap JSON (backup or snapshot)
+    #[arg(long, value_name = "FILE")]
+    pub from: Option<PathBuf>,
+    /// Colour the keys by the bindings read from the board (read-only)
+    #[arg(long)]
+    pub live: bool,
+    /// Layer to show (default: the board's primary layer)
+    #[arg(long, requires = "source")]
+    pub layer: Option<u8>,
+}
+
+#[derive(Debug, Args)]
 #[command(group(ArgGroup::new("source").required(true).args(["from", "live"])))]
 pub struct DocsArgs {
     /// Keymap JSON (backup or snapshot) to render
@@ -271,7 +287,9 @@ pub fn source_label(def: &BoardDef, pid: u16) -> String {
 pub fn run(cli: &Cli, out: &mut dyn Write) -> Result<()> {
     let def = load_def(cli)?;
     match &cli.command {
-        Command::Layout => return commands::layout(&def, out),
+        Command::Layout(args) if !args.live => {
+            return layout_command(cli, &def, args, None, out);
+        }
         Command::Find { name } => return commands::find(&def, name, out),
         Command::BoardInfo => return commands::board_summary(&def, out),
         Command::Docs(DocsArgs {
@@ -299,11 +317,49 @@ pub fn run(cli: &Cli, out: &mut dyn Write) -> Result<()> {
         writeln!(
             out,
             "{}",
-            ui::paint(ui::DIM, device::describe(&def, conn.vendor_id, conn.pid))
+            device::describe_styled(&def, conn.vendor_id, conn.pid)
         )?;
     }
     let board: &dyn Board = &conn.api;
     dispatch_connected(cli, &def, board, &source, out)
+}
+
+/// `layout`: plain role colours, or the bindings of a file or the board.
+fn layout_command(
+    cli: &Cli,
+    def: &BoardDef,
+    args: &LayoutArgs,
+    board: Option<&dyn Board>,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let layer = args.layer.unwrap_or(def.layers.primary);
+    let loaded;
+    let (cells, source): (Option<Vec<Vec<u16>>>, Option<PathBuf>) = match (&args.from, board) {
+        (Some(file), _) => {
+            def.check_address(layer, 0, 0)?;
+            loaded = Backup::load(file)?;
+            loaded.check_shape(def)?;
+            let Some(cells) = loaded.layers.get(usize::from(layer)) else {
+                bail!("{} has no layer {layer}", file.display());
+            };
+            (Some(cells.clone()), Some(file.clone()))
+        }
+        (None, Some(board)) => {
+            def.check_address(layer, 0, 0)?;
+            (Some(backup::read_layer(board, def, layer)?), None)
+        }
+        (None, None) => (None, None),
+    };
+    let options = layout::Options {
+        bindings: cells.as_ref().map(|cells| layout::Bindings {
+            layer,
+            cells,
+            source,
+        }),
+        color: ui::color_on(cli.color.into()),
+        width: ui::table_width(),
+    };
+    commands::layout(def, &options, out)
 }
 
 /// Commands that need an open keyboard. Separate from [`run`] so tests can
@@ -317,6 +373,7 @@ pub fn dispatch_connected(
 ) -> Result<()> {
     match &cli.command {
         Command::Info => commands::info(board, def, out),
+        Command::Layout(args) => layout_command(cli, def, args, Some(board), out),
         Command::Get(args) => {
             commands::get(board, def, args.layer_or_primary(def), &args.target(), out)
         }
@@ -368,7 +425,7 @@ pub fn dispatch_connected(
         Command::Macros {
             command: MacroCommand::Get { raw },
         } => commands::macro_get(board, def, *raw, out),
-        Command::Scan | Command::Layout | Command::Find { .. } | Command::BoardInfo => {
+        Command::Scan | Command::Find { .. } | Command::BoardInfo => {
             unreachable!("handled without a device")
         }
     }
@@ -548,5 +605,49 @@ mod tests {
         let def = BoardDef::embedded().unwrap();
         assert_eq!(source_label(&def, 0x12b0), "wired_usb");
         assert_eq!(source_label(&def, 0xd028), "usb_pid_0xd028");
+    }
+
+    #[test]
+    fn layout_options_parse_and_layer_needs_a_source() {
+        let Command::Layout(a) = parse(&["layout"]).unwrap().command else {
+            panic!();
+        };
+        assert!(a.from.is_none() && !a.live && a.layer.is_none());
+        let Command::Layout(a) = parse(&["layout", "--from", "b.json", "--layer", "3"])
+            .unwrap()
+            .command
+        else {
+            panic!();
+        };
+        assert_eq!((a.from, a.layer), (Some(PathBuf::from("b.json")), Some(3)));
+        assert!(parse(&["layout", "--live"]).is_ok());
+        assert!(parse(&["layout", "--layer", "1"]).is_err());
+        assert!(parse(&["layout", "--live", "--from", "b.json"]).is_err());
+    }
+
+    #[test]
+    fn dispatch_layout_live_reads_the_primary_layer_by_default() {
+        let def = BoardDef::embedded().unwrap();
+        let board = FakeBoard::new(&def);
+        board.seed_key(2, 0, 1, 41);
+        board.seed_key(3, 0, 1, 42);
+        for (extra, expected) in [
+            (&[][..], "R0 no ESC"),
+            (&["--layer", "3"][..], "R0 no BACKSPACE"),
+        ] {
+            let mut args = vec!["--color", "never", "layout", "--live"];
+            args.extend_from_slice(extra);
+            let cli = parse(&args).unwrap();
+            let mut buf = Vec::new();
+            dispatch_connected(&cli, &def, &board, "wired_usb", &mut buf).unwrap();
+            let text = ui::strip(&String::from_utf8(buf).unwrap());
+            assert!(!text.contains('■'), "no legend with --color never: {text}");
+            let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(words.contains(expected), "{expected}: {text}");
+            assert!(words.contains("From: live board read"), "{text}");
+        }
+        assert!(board.key_writes().is_empty());
+        let cli = parse(&["layout", "--live", "--layer", "9"]).unwrap();
+        assert!(dispatch_connected(&cli, &def, &board, "wired_usb", &mut Vec::new()).is_err());
     }
 }

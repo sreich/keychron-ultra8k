@@ -136,6 +136,23 @@ fn layer_limit(def: &BoardDef) -> usize {
     usize::from(def.layers.count)
 }
 
+/// Read one layer's `[row][col]` matrix from the board (reads only).
+pub fn read_layer(board: &dyn Board, def: &BoardDef, layer: u8) -> Result<Vec<Vec<u16>>> {
+    let mut matrix = Vec::new();
+    for row in 0..def.matrix.rows {
+        let mut cells = Vec::new();
+        for col in 0..def.matrix.cols {
+            cells.push(
+                board
+                    .get_key(layer, row, col)
+                    .with_context(|| format!("reading L{layer} R{row} C{col}"))?,
+            );
+        }
+        matrix.push(cells);
+    }
+    Ok(matrix)
+}
+
 /// Read the whole keymap (and the macro-slot row) from the board.
 pub fn read_keymap(board: &dyn Board, def: &BoardDef) -> Result<Backup> {
     let reported = board.layer_count()?;
@@ -144,22 +161,9 @@ pub fn read_keymap(board: &dyn Board, def: &BoardDef) -> Result<Backup> {
         "board reports {reported} layers, definition expects {}",
         def.layers.count
     );
-    let mut layers = Vec::new();
-    for layer in 0..def.layers.count {
-        let mut matrix = Vec::new();
-        for row in 0..def.matrix.rows {
-            let mut cells = Vec::new();
-            for col in 0..def.matrix.cols {
-                cells.push(
-                    board
-                        .get_key(layer, row, col)
-                        .with_context(|| format!("reading L{layer} R{row} C{col}"))?,
-                );
-            }
-            matrix.push(cells);
-        }
-        layers.push(matrix);
-    }
+    let layers = (0..def.layers.count)
+        .map(|layer| read_layer(board, def, layer))
+        .collect::<Result<Vec<_>>>()?;
     let mut macro_slots = Vec::new();
     for col in 0..def.matrix.macro_slots {
         macro_slots.push(

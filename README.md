@@ -97,7 +97,7 @@ Global options: `--pid 0x12b0`, `--board FILE`, `--color auto|always|never`. `se
 | --- | --- |
 | `scan` | List connected keyboards of the board's vendor |
 | `info` | Protocol version, layers, matrix, firmware macro count |
-| `layout` | Physical layout with matrix coordinates |
+| `layout [--from FILE \| --live] [--layer N]` | Keyboard grid with matrix coordinates; keys coloured by role, or by their bindings from a backup file or the board (read-only) |
 | `board` | Summary of the board definition in use |
 | `find NAME` | Keycode values by name or note (`find f20`) |
 | `get [LAYER] --key NAME` or `get LAYER ROW COL` | Read one key; the layer defaults to the primary layer (2) |
@@ -115,11 +115,14 @@ version (`layers`, `macro_slots`, `num_layers`, `matrix_rows`, `matrix_cols`,
 
 ## Output
 
-Terminal output is for humans: tables, an aligned keyboard grid for `layout`, and colour
-(green `OK`, red mismatches and errors, yellow warnings, dimmed notes). `--color` takes
+Terminal output is for humans: tables, a keyboard grid for `layout`, and colour: every
+keycode name is coloured by its category (letters, modifiers, navigation, media, ...), plus
+status words, layer numbers, paths and headings. The colours are the 16 ANSI colours, so
+your terminal theme decides the shades. The full palette, the flags and the environment
+variables are in [docs/output.md](docs/output.md). `--color` takes
 `auto` (the default: colour only on a terminal; `NO_COLOR` turns it off and
 `CLICOLOR_FORCE` forces it), `always` or `never`. Piped output has no escape codes.
-Tables use the terminal width when stdout is a terminal.
+Tables and the layout grid use the terminal width (or `COLUMNS`) and wrap to fit.
 
 Files the tool writes (backup and snapshot JSON, the `docs -o` markdown) are never
 coloured or reformatted. The JSON backup and the markdown document are the stable
@@ -164,7 +167,8 @@ CLI smoke test). None needs hardware; the logic runs against an in-memory fake b
 │   ├── architecture.md        modules, safety layering, code excerpts
 │   ├── board-definition.md    schema of the definition file
 │   ├── findings.md            matrix map, keycodes, ZMK encodings, knob findings
-│   └── macros.md              macro buffer format
+│   ├── macros.md              macro buffer format
+│   └── output.md              colour palette, flags, environment
 ├── src/                       library and binary
 ├── tests/                     parity, safety, CLI smoke test, fixtures/
 ├── .github/workflows/ci.yml   fmt, clippy, test, release build

@@ -1,6 +1,7 @@
 //! Finding and opening the real keyboard over HID.
 
 use crate::board_def::{BoardDef, parse_number};
+use crate::ui;
 use anyhow::{Context, Result, bail};
 use qmk_via_api::api::KeyboardApi;
 use qmk_via_api::scan::{KeyboardDeviceInfo, scan_keyboards};
@@ -108,16 +109,30 @@ pub fn scan_rows(def: &BoardDef, devices: &[KeyboardDeviceInfo], pid: Option<u16
         .collect()
 }
 
-/// `Device: VID:PID (role)` line printed before any write command.
-pub fn describe(def: &BoardDef, vendor_id: u16, pid: u16) -> String {
-    let role = def
-        .products
+fn product_role(def: &BoardDef, pid: u16) -> &str {
+    def.products
         .iter()
         .find(|p| parse_number(&p.pid).ok() == Some(u32::from(pid)))
         .map_or("unknown product", |p| {
             p.role.split(';').next().unwrap_or(&p.role)
-        });
-    format!("Device: {vendor_id:04x}:{pid:04x} ({role})")
+        })
+}
+
+/// `Device: VID:PID (role)` line printed before any write command.
+pub fn describe(def: &BoardDef, vendor_id: u16, pid: u16) -> String {
+    format!(
+        "Device: {vendor_id:04x}:{pid:04x} ({})",
+        product_role(def, pid)
+    )
+}
+
+/// [`describe`] with the label bold and the role in bold cyan.
+pub fn describe_styled(def: &BoardDef, vendor_id: u16, pid: u16) -> String {
+    format!(
+        "{} {vendor_id:04x}:{pid:04x} ({})",
+        ui::paint(ui::BOLD, "Device:"),
+        ui::paint(ui::BOLD_CYAN, product_role(def, pid))
+    )
 }
 
 /// An opened keyboard and the PID it was opened on.
@@ -224,6 +239,18 @@ mod tests {
             scan_rows(&def, &devices[..1], None)
                 .iter()
                 .all(|r| !r.selected)
+        );
+    }
+
+    #[test]
+    fn describe_styled_is_describe_with_colour() {
+        let def = BoardDef::embedded().unwrap();
+        let styled = describe_styled(&def, 0x3434, 0x12b0);
+        assert!(styled.contains('\x1b'));
+        assert_eq!(ui::strip(&styled), describe(&def, 0x3434, 0x12b0));
+        assert!(
+            styled.contains("\x1b[1m\x1b[36m"),
+            "bold cyan role: {styled:?}"
         );
     }
 

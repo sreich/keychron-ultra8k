@@ -59,6 +59,7 @@ fn board_prints_the_summary() {
 fn run_with(args: &[&str], env: &[(&str, &str)]) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_keychron-ultra8k"));
     command
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(args)
         .env_remove("NO_COLOR")
         .env_remove("CLICOLOR_FORCE");
@@ -196,5 +197,111 @@ fn errors_go_to_stderr_with_a_label() {
     assert!(
         stderr.contains(ESC) && stderr.contains("error:"),
         "{stderr:?}"
+    );
+}
+
+const RELATIVE_FIXTURE: &str = "tests/fixtures/example-backup.json";
+const FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/example-backup.json"
+);
+
+fn strip_escapes(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            for e in chars.by_ref() {
+                if e.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn longest_line(text: &str) -> usize {
+    text.lines().map(|l| l.chars().count()).max().unwrap_or(0)
+}
+
+#[test]
+fn layout_from_a_backup_colours_by_binding_without_hardware() {
+    let never = run_with(&["--color", "never", "layout", "--from", FIXTURE], &[]);
+    assert!(!never.contains(ESC) && !never.contains('■'), "{never}");
+    assert!(never.contains("Layer 2: win base"), "{never}");
+    let words = never.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains("R0 MUTE ESC F1 F2"), "{never}");
+
+    let always = run_with(&["--color", "always", "layout", "--from", FIXTURE], &[]);
+    assert!(
+        always.contains(ESC) && always.contains('■'),
+        "legend and colour"
+    );
+    // ESC is an editing key, F1 a function key: different colours
+    assert!(always.contains("\x1b[96mESC") && always.contains("\x1b[95mF1"));
+    // layer 3 is selectable and differs from layer 2
+    let layer3 = run_with(
+        &[
+            "--color", "never", "layout", "--from", FIXTURE, "--layer", "3",
+        ],
+        &[],
+    );
+    assert!(layer3.contains("Layer 3:") && layer3 != never);
+}
+
+#[test]
+fn layout_without_a_keymap_has_no_legend_in_plain_mode_and_one_in_colour() {
+    let never = run_with(&["--color", "never", "layout"], &[]);
+    assert!(!never.contains(ESC) && !never.contains('■'));
+    let always = run_with(&["--color", "always", "layout"], &[]);
+    assert!(always.contains(ESC) && always.contains('■'));
+    assert_eq!(
+        strip_escapes(&always)
+            .lines()
+            .filter(|l| !l.contains('■'))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("\n\n\n", "\n\n"),
+        never.trim_end().replace("\n\n\n", "\n\n")
+    );
+}
+
+#[test]
+fn columns_sets_the_width_of_layout_and_tables_in_plain_mode() {
+    for width in [60usize, 200] {
+        let w = width.to_string();
+        for args in [
+            &["--color", "never", "layout"][..],
+            &["--color", "never", "layout", "--from", RELATIVE_FIXTURE],
+            &["--color", "never", "find", "sysrq"],
+            &["--color", "never", "find", "kc_"],
+        ] {
+            let text = run_with(args, &[("COLUMNS", &w)]);
+            assert!(
+                longest_line(&text) <= width,
+                "COLUMNS={width} {args:?}: {}\n{text}",
+                longest_line(&text)
+            );
+        }
+    }
+    let narrow = run_with(&["--color", "never", "layout"], &[("COLUMNS", "60")]);
+    let wide = run_with(&["--color", "never", "layout"], &[("COLUMNS", "200")]);
+    let groups = |t: &str| t.lines().filter(|l| l.starts_with("row ")).count();
+    assert_eq!(groups(&wide), 2);
+    assert!(groups(&narrow) > 2);
+    // piped and no COLUMNS: unlimited, so one group per half
+    assert_eq!(groups(&run_with(&["--color", "never", "layout"], &[])), 2);
+}
+
+#[test]
+fn layout_layer_needs_a_source() {
+    assert!(!run(&["layout", "--layer", "1"]).status.success());
+    assert!(
+        !run(&["layout", "--from", FIXTURE, "--layer", "9"])
+            .status
+            .success()
     );
 }
