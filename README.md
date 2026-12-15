@@ -40,17 +40,21 @@ cargo install --path .
 
 ### udev (Linux)
 
-The keyboard's VIA interface is a hidraw node. If a command fails with a permission
-error, give your user access, for example with a rule like the one below in
-`/etc/udev/rules.d/70-keychron-ultra8k.rules` (the name must sort before
-`73-seat-late.rules` for `uaccess` to apply), then run
-`sudo udevadm control --reload && sudo udevadm trigger` and re-plug the keyboard if
-needed. The rule is a common pattern and has **not** been tested on a machine that
-needed it.
+The keyboard's VIA interface is the hidraw node of USB interface 01 (raw HID, usage
+page 0xFF60). If a command fails with a permission error, give your user access to
+that node only with this two-step rule in `/etc/udev/rules.d/70-keychron-ultra8k.rules`
+(the name must sort before `73-seat-late.rules` for `uaccess` to apply). A single
+rule combining `idVendor` and `bInterfaceNumber` never matches, because they sit on
+different parent devices.
 
 ```text
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", ATTRS{idProduct}=="12b0", ENV{KC_ULTRA8K}="1"
+SUBSYSTEM=="hidraw", ENV{KC_ULTRA8K}=="1", ATTRS{bInterfaceNumber}=="01", TAG+="uaccess"
 ```
+
+Then run `sudo udevadm control --reload && sudo udevadm trigger` and re-plug the
+keyboard. Only the wired PID `12b0` is covered. Matching was checked with
+`udevadm test` on one unit; a machine without other Keychron rules has not been tried.
 
 ## Usage
 
