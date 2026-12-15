@@ -1,0 +1,1238 @@
+{
+  "schema": 1,
+  "id": "keychron-q11-ultra-8k",
+  "name": "Keychron Q11 Ultra 8K (wireless, knob)",
+  "vendor_id": "0x3434",
+  "products": [
+    {
+      "pid": "0x12b0",
+      "role": "wired USB (left half); use this for configuration"
+    },
+    {
+      "pid": "0xd028",
+      "role": "2.4 GHz receiver; flaky for bulk reads"
+    }
+  ],
+  "firmware": {
+    "family": "ZMK on Realtek RTL8762G (Keychron/zmk, branch rtl8762g)",
+    "via_protocol": 12,
+    "via_usage_page": "0xff60"
+  },
+  "matrix": {
+    "rows": 6,
+    "cols": 17,
+    "macro_row": 6,
+    "macro_slots": 10,
+    "note": "VIA reports 7 rows: rows 0-5 are keys, row 6 cols 0-9 are the macro slots (all KC_NO on a stock board)."
+  },
+  "layers": {
+    "count": 4,
+    "primary": 2,
+    "fn": 3,
+    "roles": {
+      "0": "mac base (selected by the OS switch in Mac position)",
+      "1": "mac fn",
+      "2": "win base (primary)",
+      "3": "win fn (LT(3, Space) on fn_left)"
+    }
+  },
+  "keys": [
+    {
+      "name": "knob_left",
+      "row": 0,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "esc",
+      "row": 0,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "f1",
+      "row": 0,
+      "col": 2,
+      "half": "left"
+    },
+    {
+      "name": "f2",
+      "row": 0,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "f3",
+      "row": 0,
+      "col": 4,
+      "half": "left"
+    },
+    {
+      "name": "f4",
+      "row": 0,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "f5",
+      "row": 0,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "f6",
+      "row": 0,
+      "col": 7,
+      "half": "left"
+    },
+    {
+      "name": "f7",
+      "row": 0,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "f8",
+      "row": 0,
+      "col": 9,
+      "half": "right"
+    },
+    {
+      "name": "f9",
+      "row": 0,
+      "col": 10,
+      "half": "right"
+    },
+    {
+      "name": "f10",
+      "row": 0,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "f11",
+      "row": 0,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "f12",
+      "row": 0,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "ins",
+      "row": 0,
+      "col": 14,
+      "half": "right"
+    },
+    {
+      "name": "del",
+      "row": 0,
+      "col": 15,
+      "half": "right"
+    },
+    {
+      "name": "knob_right",
+      "row": 0,
+      "col": 16,
+      "half": "right"
+    },
+    {
+      "name": "m1",
+      "row": 1,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "grave",
+      "row": 1,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "key_1",
+      "row": 1,
+      "col": 2,
+      "half": "left"
+    },
+    {
+      "name": "key_2",
+      "row": 1,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "key_3",
+      "row": 1,
+      "col": 4,
+      "half": "left"
+    },
+    {
+      "name": "key_4",
+      "row": 1,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "key_5",
+      "row": 1,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "key_6",
+      "row": 1,
+      "col": 7,
+      "half": "left"
+    },
+    {
+      "name": "key_7",
+      "row": 1,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "key_8",
+      "row": 1,
+      "col": 9,
+      "half": "right"
+    },
+    {
+      "name": "key_9",
+      "row": 1,
+      "col": 10,
+      "half": "right"
+    },
+    {
+      "name": "key_0",
+      "row": 1,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "minus",
+      "row": 1,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "equals",
+      "row": 1,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "backspace",
+      "row": 1,
+      "col": 14,
+      "half": "right"
+    },
+    {
+      "name": "pgup",
+      "row": 1,
+      "col": 16,
+      "half": "right"
+    },
+    {
+      "name": "m2",
+      "row": 2,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "tab",
+      "row": 2,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "q",
+      "row": 2,
+      "col": 2,
+      "half": "left"
+    },
+    {
+      "name": "w",
+      "row": 2,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "e",
+      "row": 2,
+      "col": 4,
+      "half": "left"
+    },
+    {
+      "name": "r",
+      "row": 2,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "t",
+      "row": 2,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "y",
+      "row": 2,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "u",
+      "row": 2,
+      "col": 9,
+      "half": "right"
+    },
+    {
+      "name": "i",
+      "row": 2,
+      "col": 10,
+      "half": "right"
+    },
+    {
+      "name": "o",
+      "row": 2,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "p",
+      "row": 2,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "left_bracket",
+      "row": 2,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "right_bracket",
+      "row": 2,
+      "col": 14,
+      "half": "right"
+    },
+    {
+      "name": "backslash",
+      "row": 2,
+      "col": 15,
+      "half": "right"
+    },
+    {
+      "name": "pgdn",
+      "row": 2,
+      "col": 16,
+      "half": "right"
+    },
+    {
+      "name": "m3",
+      "row": 3,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "caps",
+      "row": 3,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "a",
+      "row": 3,
+      "col": 2,
+      "half": "left"
+    },
+    {
+      "name": "s",
+      "row": 3,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "d",
+      "row": 3,
+      "col": 4,
+      "half": "left"
+    },
+    {
+      "name": "f",
+      "row": 3,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "g",
+      "row": 3,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "h",
+      "row": 3,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "j",
+      "row": 3,
+      "col": 9,
+      "half": "right"
+    },
+    {
+      "name": "k",
+      "row": 3,
+      "col": 10,
+      "half": "right"
+    },
+    {
+      "name": "l",
+      "row": 3,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "semicolon",
+      "row": 3,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "quote",
+      "row": 3,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "enter",
+      "row": 3,
+      "col": 14,
+      "half": "right"
+    },
+    {
+      "name": "home",
+      "row": 3,
+      "col": 16,
+      "half": "right"
+    },
+    {
+      "name": "m4",
+      "row": 4,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "shift_left",
+      "row": 4,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "z",
+      "row": 4,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "x",
+      "row": 4,
+      "col": 4,
+      "half": "left"
+    },
+    {
+      "name": "c",
+      "row": 4,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "v",
+      "row": 4,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "b",
+      "row": 4,
+      "col": 7,
+      "half": "left"
+    },
+    {
+      "name": "n",
+      "row": 4,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "m",
+      "row": 4,
+      "col": 9,
+      "half": "right"
+    },
+    {
+      "name": "comma",
+      "row": 4,
+      "col": 10,
+      "half": "right"
+    },
+    {
+      "name": "period",
+      "row": 4,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "slash",
+      "row": 4,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "shift_right",
+      "row": 4,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "arrow_up",
+      "row": 4,
+      "col": 15,
+      "half": "right"
+    },
+    {
+      "name": "m5",
+      "row": 5,
+      "col": 0,
+      "half": "left"
+    },
+    {
+      "name": "ctrl_left",
+      "row": 5,
+      "col": 1,
+      "half": "left"
+    },
+    {
+      "name": "cmd_left",
+      "row": 5,
+      "col": 2,
+      "half": "left"
+    },
+    {
+      "name": "fn_left",
+      "row": 5,
+      "col": 3,
+      "half": "left"
+    },
+    {
+      "name": "option_left",
+      "row": 5,
+      "col": 5,
+      "half": "left"
+    },
+    {
+      "name": "space_left",
+      "row": 5,
+      "col": 6,
+      "half": "left"
+    },
+    {
+      "name": "space_right",
+      "row": 5,
+      "col": 8,
+      "half": "right"
+    },
+    {
+      "name": "cmd_right",
+      "row": 5,
+      "col": 11,
+      "half": "right"
+    },
+    {
+      "name": "fn1_right",
+      "row": 5,
+      "col": 12,
+      "half": "right"
+    },
+    {
+      "name": "ctrl_right",
+      "row": 5,
+      "col": 13,
+      "half": "right"
+    },
+    {
+      "name": "arrow_left",
+      "row": 5,
+      "col": 14,
+      "half": "right"
+    },
+    {
+      "name": "arrow_down",
+      "row": 5,
+      "col": 15,
+      "half": "right"
+    },
+    {
+      "name": "arrow_right",
+      "row": 5,
+      "col": 16,
+      "half": "right"
+    }
+  ],
+  "gaps": [
+    [
+      1,
+      15
+    ],
+    [
+      2,
+      7
+    ],
+    [
+      3,
+      7
+    ],
+    [
+      3,
+      15
+    ],
+    [
+      4,
+      2
+    ],
+    [
+      4,
+      14
+    ],
+    [
+      4,
+      16
+    ],
+    [
+      5,
+      4
+    ],
+    [
+      5,
+      7
+    ],
+    [
+      5,
+      9
+    ],
+    [
+      5,
+      10
+    ]
+  ],
+  "wide_keys": {
+    "shift_left": [
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ]
+    ],
+    "space_left": [
+      [
+        5,
+        6
+      ],
+      [
+        5,
+        7
+      ]
+    ],
+    "space_right": [
+      [
+        5,
+        8
+      ],
+      [
+        5,
+        9
+      ],
+      [
+        5,
+        10
+      ]
+    ],
+    "backspace": [
+      [
+        1,
+        14
+      ]
+    ],
+    "enter": [
+      [
+        3,
+        14
+      ]
+    ],
+    "shift_right": [
+      [
+        4,
+        13
+      ]
+    ]
+  },
+  "encoders": {
+    "left": {
+      "id": 1,
+      "click": "knob_left"
+    },
+    "right": {
+      "id": 0,
+      "click": "knob_right"
+    },
+    "writes_take_effect": false,
+    "note": "Encoder ids are reversed from intuition (measured). Raw 0x15 writes read back but did not change knob behaviour on the tested unit; Keychron Launcher writes do."
+  },
+  "keycodes": {
+    "standard": [
+      {
+        "value": 0,
+        "name": "KC_NO"
+      },
+      {
+        "value": 1,
+        "name": "KC_TRANSPARENT"
+      },
+      {
+        "value": 4,
+        "name": "KC_A"
+      },
+      {
+        "value": 5,
+        "name": "KC_B"
+      },
+      {
+        "value": 6,
+        "name": "KC_C"
+      },
+      {
+        "value": 7,
+        "name": "KC_D"
+      },
+      {
+        "value": 8,
+        "name": "KC_E"
+      },
+      {
+        "value": 9,
+        "name": "KC_F"
+      },
+      {
+        "value": 10,
+        "name": "KC_G"
+      },
+      {
+        "value": 11,
+        "name": "KC_H"
+      },
+      {
+        "value": 12,
+        "name": "KC_I"
+      },
+      {
+        "value": 13,
+        "name": "KC_J"
+      },
+      {
+        "value": 14,
+        "name": "KC_K"
+      },
+      {
+        "value": 15,
+        "name": "KC_L"
+      },
+      {
+        "value": 16,
+        "name": "KC_M"
+      },
+      {
+        "value": 17,
+        "name": "KC_N"
+      },
+      {
+        "value": 18,
+        "name": "KC_O"
+      },
+      {
+        "value": 19,
+        "name": "KC_P"
+      },
+      {
+        "value": 20,
+        "name": "KC_Q"
+      },
+      {
+        "value": 21,
+        "name": "KC_R"
+      },
+      {
+        "value": 22,
+        "name": "KC_S"
+      },
+      {
+        "value": 23,
+        "name": "KC_T"
+      },
+      {
+        "value": 24,
+        "name": "KC_U"
+      },
+      {
+        "value": 25,
+        "name": "KC_V"
+      },
+      {
+        "value": 26,
+        "name": "KC_W"
+      },
+      {
+        "value": 27,
+        "name": "KC_X"
+      },
+      {
+        "value": 28,
+        "name": "KC_Y"
+      },
+      {
+        "value": 29,
+        "name": "KC_Z"
+      },
+      {
+        "value": 30,
+        "name": "KC_1"
+      },
+      {
+        "value": 31,
+        "name": "KC_2"
+      },
+      {
+        "value": 32,
+        "name": "KC_3"
+      },
+      {
+        "value": 33,
+        "name": "KC_4"
+      },
+      {
+        "value": 34,
+        "name": "KC_5"
+      },
+      {
+        "value": 35,
+        "name": "KC_6"
+      },
+      {
+        "value": 36,
+        "name": "KC_7"
+      },
+      {
+        "value": 37,
+        "name": "KC_8"
+      },
+      {
+        "value": 38,
+        "name": "KC_9"
+      },
+      {
+        "value": 39,
+        "name": "KC_0"
+      },
+      {
+        "value": 40,
+        "name": "KC_ENTER"
+      },
+      {
+        "value": 41,
+        "name": "KC_ESC"
+      },
+      {
+        "value": 42,
+        "name": "KC_BACKSPACE"
+      },
+      {
+        "value": 43,
+        "name": "KC_TAB"
+      },
+      {
+        "value": 44,
+        "name": "KC_SPACE"
+      },
+      {
+        "value": 45,
+        "name": "KC_MINUS"
+      },
+      {
+        "value": 46,
+        "name": "KC_EQUAL"
+      },
+      {
+        "value": 47,
+        "name": "KC_LEFT_BRACKET"
+      },
+      {
+        "value": 48,
+        "name": "KC_RIGHT_BRACKET"
+      },
+      {
+        "value": 49,
+        "name": "KC_BACKSLASH"
+      },
+      {
+        "value": 51,
+        "name": "KC_SEMICOLON"
+      },
+      {
+        "value": 52,
+        "name": "KC_QUOTE"
+      },
+      {
+        "value": 53,
+        "name": "KC_GRAVE"
+      },
+      {
+        "value": 54,
+        "name": "KC_COMMA"
+      },
+      {
+        "value": 55,
+        "name": "KC_DOT"
+      },
+      {
+        "value": 56,
+        "name": "KC_SLASH"
+      },
+      {
+        "value": 57,
+        "name": "KC_CAPS_LOCK"
+      },
+      {
+        "value": 58,
+        "name": "KC_F1"
+      },
+      {
+        "value": 59,
+        "name": "KC_F2"
+      },
+      {
+        "value": 60,
+        "name": "KC_F3"
+      },
+      {
+        "value": 61,
+        "name": "KC_F4"
+      },
+      {
+        "value": 62,
+        "name": "KC_F5"
+      },
+      {
+        "value": 63,
+        "name": "KC_F6"
+      },
+      {
+        "value": 64,
+        "name": "KC_F7"
+      },
+      {
+        "value": 65,
+        "name": "KC_F8"
+      },
+      {
+        "value": 66,
+        "name": "KC_F9"
+      },
+      {
+        "value": 67,
+        "name": "KC_F10"
+      },
+      {
+        "value": 68,
+        "name": "KC_F11"
+      },
+      {
+        "value": 69,
+        "name": "KC_F12"
+      },
+      {
+        "value": 70,
+        "name": "KC_PRINT_SCREEN",
+        "note": "Linux reports this HID usage as KEY_SYSRQ; same usage serves Print Screen and Magic SysRq"
+      },
+      {
+        "value": 71,
+        "name": "KC_SCROLL_LOCK"
+      },
+      {
+        "value": 72,
+        "name": "KC_PAUSE"
+      },
+      {
+        "value": 73,
+        "name": "KC_INSERT"
+      },
+      {
+        "value": 74,
+        "name": "KC_HOME"
+      },
+      {
+        "value": 75,
+        "name": "KC_PAGE_UP"
+      },
+      {
+        "value": 76,
+        "name": "KC_DELETE"
+      },
+      {
+        "value": 77,
+        "name": "KC_END"
+      },
+      {
+        "value": 78,
+        "name": "KC_PAGE_DOWN"
+      },
+      {
+        "value": 79,
+        "name": "KC_RIGHT"
+      },
+      {
+        "value": 80,
+        "name": "KC_LEFT"
+      },
+      {
+        "value": 81,
+        "name": "KC_DOWN"
+      },
+      {
+        "value": 82,
+        "name": "KC_UP"
+      },
+      {
+        "value": 83,
+        "name": "KC_NUM_LOCK"
+      },
+      {
+        "value": 101,
+        "name": "KC_APPLICATION"
+      },
+      {
+        "value": 154,
+        "name": "KC_SYSREQ",
+        "note": "Distinct HID usage (Attention); Linux does not treat it as Magic SysRq"
+      },
+      {
+        "value": 168,
+        "name": "KC_MUTE",
+        "note": "plain MUTE; not a knob-click marker"
+      },
+      {
+        "value": 169,
+        "name": "KC_VOLU"
+      },
+      {
+        "value": 170,
+        "name": "KC_VOLD"
+      },
+      {
+        "value": 171,
+        "name": "KC_MEDIA_NEXT_TRACK"
+      },
+      {
+        "value": 172,
+        "name": "KC_MEDIA_PREV_TRACK"
+      },
+      {
+        "value": 173,
+        "name": "KC_MEDIA_STOP"
+      },
+      {
+        "value": 174,
+        "name": "KC_MEDIA_PLAY_PAUSE"
+      },
+      {
+        "value": 189,
+        "name": "KC_BRIGHTNESS_UP"
+      },
+      {
+        "value": 190,
+        "name": "KC_BRIGHTNESS_DOWN"
+      },
+      {
+        "value": 193,
+        "name": "KC_MISSION_CONTROL"
+      },
+      {
+        "value": 194,
+        "name": "KC_LAUNCHPAD"
+      },
+      {
+        "value": 224,
+        "name": "KC_LEFT_CTRL"
+      },
+      {
+        "value": 225,
+        "name": "KC_LEFT_SHIFT"
+      },
+      {
+        "value": 226,
+        "name": "KC_LEFT_ALT"
+      },
+      {
+        "value": 227,
+        "name": "KC_LEFT_GUI"
+      },
+      {
+        "value": 228,
+        "name": "KC_RIGHT_CTRL"
+      },
+      {
+        "value": 229,
+        "name": "KC_RIGHT_SHIFT"
+      },
+      {
+        "value": 230,
+        "name": "KC_RIGHT_ALT"
+      },
+      {
+        "value": 231,
+        "name": "KC_RIGHT_GUI"
+      }
+    ],
+    "zmk": [
+      {
+        "value": 209,
+        "name": "MB1",
+        "note": "left mouse click (ZMK behaviour encoding, confirmed on hardware)"
+      },
+      {
+        "value": 210,
+        "name": "MB2",
+        "note": "right mouse click (ZMK behaviour encoding, confirmed on hardware)"
+      },
+      {
+        "value": 104,
+        "name": "KC_F13",
+        "note": "standard HID F13, NOT a mouse button (confirmed)"
+      }
+    ],
+    "rgb": [
+      {
+        "value": 30752,
+        "name": "RGB_TOG"
+      },
+      {
+        "value": 30753,
+        "name": "RGB_MOD"
+      },
+      {
+        "value": 30754,
+        "name": "RGB_RMOD"
+      },
+      {
+        "value": 30755,
+        "name": "RGB_HUI"
+      },
+      {
+        "value": 30756,
+        "name": "RGB_HUD"
+      },
+      {
+        "value": 30757,
+        "name": "RGB_SAI"
+      },
+      {
+        "value": 30758,
+        "name": "RGB_SAD"
+      },
+      {
+        "value": 30759,
+        "name": "RGB_VAI"
+      },
+      {
+        "value": 30760,
+        "name": "RGB_VAD"
+      },
+      {
+        "value": 30761,
+        "name": "RGB_SPI"
+      },
+      {
+        "value": 30762,
+        "name": "RGB_SPD"
+      }
+    ]
+  },
+  "encodings": {
+    "layer_tap": {
+      "mask": "0xf000",
+      "prefix": "0x4000",
+      "layout": "0x4LKK: L = layer nibble, KK = HID keycode",
+      "example": "LT(3, KC_SPACE) = 0x432c"
+    },
+    "mod_tap": {
+      "mask": "0xf000",
+      "prefix": "0x2000",
+      "mods": ["LSHIFT", "RSHIFT", "LCTRL", "RCTRL", "LALT", "RALT", "LGUI", "RGUI"],
+      "layout": "0x2MKK: M = modifier nibble (0 LSHIFT, 1 RSHIFT, 2 LCTRL, 3 RCTRL, 4 LALT, 5 RALT, 6 LGUI, 7 RGUI), KK = HID keycode",
+      "status": "unverified: decoded by analogy, no MT binding exists on the reference board"
+    },
+    "macro": {
+      "range": "0x7700-0x770f",
+      "layout": "MACRO(n) = 0x7700 + n"
+    },
+    "keychron_custom": {
+      "range": "0x7e00-0x7e1f",
+      "note": "Keychron-specific, undecoded (fn_left on layer 0 reads 0x7e09)"
+    },
+    "shifted": {
+      "prefix": "0x0200",
+      "layout": "LSFT(kc) = 0x0200 | kc"
+    }
+  },
+  "watchlist": [
+    {
+      "value": 70,
+      "label": "Print Screen / SysRq"
+    },
+    {
+      "value": 154,
+      "label": "Sys Req / Attention"
+    },
+    {
+      "value": 72,
+      "label": "Pause / Break"
+    },
+    {
+      "value": 73,
+      "label": "Insert"
+    },
+    {
+      "value": 77,
+      "label": "End"
+    },
+    {
+      "value": 71,
+      "label": "Scroll Lock"
+    },
+    {
+      "value": 83,
+      "label": "Num Lock"
+    },
+    {
+      "value": 101,
+      "label": "Menu / Application"
+    }
+  ]
+}
