@@ -10,7 +10,7 @@
     },
     {
       "pid": "0xd028",
-      "role": "2.4 GHz receiver; flaky for bulk reads"
+      "role": "2.4 GHz receiver (author-observed: flaky for bulk reads, unsourced)"
     }
   ],
   "firmware": {

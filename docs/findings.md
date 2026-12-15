@@ -8,7 +8,8 @@ Everything here was measured on one Q11 Ultra 8K (wired, USB `3434:12b0`, VIA pr
 
 - Only the **left half** enumerates on USB (`3434:12b0`, three HID interfaces; VIA is the
   one on usage page `0xff60`). The right half's USB-C port is charge-only. A 2.4 GHz
-  receiver (`3434:d028`) is a separate device and is reported flaky for bulk reads.
+  receiver (`3434:d028`) is a separate device. The author observed it to be flaky for bulk reads; this is
+  not documented upstream and was not re-measured here.
 - VIA reports **4 layers**; the matrix is **6 rows x 17 columns** (VIA has no command
   that reports the matrix size, so this comes from the board definition). Keymap reads
   and writes use `(layer, row, col)`.

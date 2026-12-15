@@ -20,8 +20,12 @@ compiled into the binary with `include_str!`. `--board FILE` replaces it for one
 | `wide_keys` | Keys that occupy several matrix cells, for documentation. |
 | `encoders` | `left` and `right` knob: VIA encoder `id` and the `click` key name. `writes_take_effect` records the finding that raw writes do nothing. |
 | `keycodes` | Name tables: `standard` (HID/QMK), `zmk` (ZMK-specific values), `rgb`. Entries are `{value, name, note?}`; `find` searches names and notes. |
-| `encodings` | How structured keycodes decode: `layer_tap` (`0x4LKK`), `mod_tap` (QMK bitmask `0x2000 | mods << 8 | KK`, with a `mods` name list for the four mod bits and a `status`), `macro` range, `keychron_custom` range. |
+| `encodings` | How structured keycodes decode: `layer_tap` (`0x4LKK`), `mod_tap` (QMK bitmask `0x2000 \| mods << 8 \| KK`, with a `mods` name list for the four mod bits and a `status`), `shifted` (`prefix`, `layout`: `LSFT(kc) = 0x0200 \| kc`, recorded but not decoded), `macro` range, `keychron_custom` range. |
 | `watchlist[]` | Keycodes the generated "Do we have key X?" table checks. |
+
+A definition is validated when loaded (also with `--board FILE`): the layer count and
+`macro_slots` must be at least 1, `products` must not be empty, and `macro_row` must lie
+outside the key matrix.
 
 Fields added after the first version of the file: `encodings.mod_tap.mods`. The
 `mod_tap` mask is `0xe000` (it covers `0x2000`-`0x3FFF`).
@@ -39,8 +43,9 @@ knob, encoder 0 the right knob** (measured).
 VIA's keyboard definitions ([the-via/keyboards](https://github.com/the-via/keyboards)) are
 active (last merge checked: 2026-12-14) and use the VIA v3 JSON format. For example
 [`v3/keychron/q11/ansi_encoder.json`](https://github.com/the-via/keyboards/blob/master/v3/keychron/q11/ansi_encoder.json)
-describes the QMK Q11 (product id `0x01E0`). There is no entry for the Q11 Ultra 8K or any
-Keychron ZMK board there.
+describes the QMK Q11 (product id `0x01E0`). No entry for the Q11 Ultra 8K or another
+Keychron ZMK board was found when checked on 2026-12-15 (a quick look, not an exhaustive
+search of the repository).
 
 We keep our own schema as the source of truth because it carries things VIA JSON cannot:
 

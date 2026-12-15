@@ -21,7 +21,7 @@ binary. See [docs/board-definition.md](docs/board-definition.md).
 | Device | USB id | Status |
 | --- | --- | --- |
 | Q11 Ultra 8K, wired (left half) | `3434:12b0` | Developed and tested on one unit (VIA protocol 12) |
-| 2.4 GHz receiver | `3434:d028` | Listed in the board definition; bulk reads are reported flaky, untested here |
+| 2.4 GHz receiver | `3434:d028` | Listed in the board definition, untested here (the author observed it to be flaky for bulk reads; no upstream source) |
 
 Use the wired connection for anything that reads or writes the whole keymap. Other
 Keychron boards are not supported (a different board needs its own definition file;
