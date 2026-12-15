@@ -1,0 +1,106 @@
+| Key | Status | Where |
+| --- | --- | --- |
+| Print Screen / SysRq (HID 0x46; Linux reads this as KEY_SYSRQ) | **not bound** | - |
+| Sys Req / Attention (HID 0x9A) | **not bound** | - |
+| Pause / Break | **not bound** | - |
+| Insert | **not bound** | - |
+| End | bound | L2 fn1_right, L3 home |
+| Scroll Lock | bound | L2 ins |
+| Num Lock | **not bound** | - |
+| Menu / Application | **not bound** | - |
+| Physical key | Matrix | Layer 2 (primary) | Layer 3 (Fn) |
+| --- | --- | --- | --- |
+| knob_left | (0,0) | KC_MUTE (`168`) | RGB_TOG (`30752`) |
+| esc | (0,1) | KC_ESC (`41`) | - |
+| f1 | (0,2) | KC_F1 (`58`) | KC_BRIGHTNESS_DOWN (`190`) |
+| f2 | (0,3) | KC_F2 (`59`) | KC_BRIGHTNESS_UP (`189`) |
+| f3 | (0,4) | KC_F3 (`60`) | KB_CUSTOM(0x7E0E) (Keychron-specific, undecoded) (`32270`) |
+| f4 | (0,5) | KC_F4 (`61`) | KB_CUSTOM(0x7E11) (Keychron-specific, undecoded) (`32273`) |
+| f5 | (0,6) | KC_F5 (`62`) | RGB_VAD (`30760`) |
+| f6 | (0,7) | KC_F6 (`63`) | RGB_VAI (`30759`) |
+| f7 | (0,8) | KC_F7 (`64`) | KC_MEDIA_PREV_TRACK (`172`) |
+| f8 | (0,9) | KC_F8 (`65`) | KC_MEDIA_PLAY_PAUSE (`174`) |
+| f9 | (0,10) | KC_F9 (`66`) | KC_MEDIA_NEXT_TRACK (`171`) |
+| f10 | (0,11) | KC_F10 (`67`) | KC_MUTE (`168`) |
+| f11 | (0,12) | KC_F11 (`68`) | KC_VOLD (`170`) |
+| f12 | (0,13) | KC_F12 (`69`) | KC_VOLU (`169`) |
+| ins | (0,14) | KC_SCROLL_LOCK (`71`) | - |
+| del | (0,15) | KC_DELETE (`76`) | - |
+| knob_right | (0,16) | KC_MUTE (`168`) | RGB_TOG (`30752`) |
+| m1 | (1,0) | MB1 / left mouse click (confirmed) (`209`) | MACRO(15) (`30479`) |
+| grave | (1,1) | KC_GRAVE (`53`) | - |
+| 1 | (1,2) | KC_1 (`30`) | KB_CUSTOM(0x7E00) (Keychron-specific, undecoded) (`32256`) |
+| 2 | (1,3) | KC_2 (`31`) | KB_CUSTOM(0x7E01) (Keychron-specific, undecoded) (`32257`) |
+| 3 | (1,4) | KC_3 (`32`) | KB_CUSTOM(0x7E02) (Keychron-specific, undecoded) (`32258`) |
+| 4 | (1,5) | KC_4 (`33`) | KB_CUSTOM(0x7E04) (Keychron-specific, undecoded) (`32260`) |
+| 5 | (1,6) | KC_5 (`34`) | - |
+| 6 | (1,7) | KC_6 (`35`) | - |
+| 7 | (1,8) | KC_7 (`36`) | - |
+| 8 | (1,9) | KC_8 (`37`) | - |
+| 9 | (1,10) | KC_9 (`38`) | - |
+| 0 | (1,11) | KC_0 (`39`) | - |
+| minus | (1,12) | KC_MINUS (`45`) | - |
+| equals | (1,13) | KC_EQUAL (`46`) | - |
+| backspace | (1,14) | KC_BACKSPACE (`42`) | - |
+| pgup | (1,16) | KC_PAGE_UP (`75`) | - |
+| m2 | (2,0) | MB2 / right mouse click (confirmed) (`210`) | - |
+| tab | (2,1) | KC_TAB (`43`) | RGB_TOG (`30752`) |
+| q | (2,2) | KC_Q (`20`) | RGB_MOD (`30753`) |
+| w | (2,3) | KC_W (`26`) | RGB_VAI (`30759`) |
+| e | (2,4) | KC_E (`8`) | RGB_HUI (`30755`) |
+| r | (2,5) | KC_R (`21`) | RGB_SAI (`30757`) |
+| t | (2,6) | KC_T (`23`) | RGB_SPI (`30761`) |
+| y | (2,8) | KC_Y (`28`) | - |
+| u | (2,9) | KC_U (`24`) | - |
+| i | (2,10) | KC_I (`12`) | - |
+| o | (2,11) | KC_O (`18`) | - |
+| p | (2,12) | KC_P (`19`) | - |
+| left_bracket | (2,13) | KC_LEFT_BRACKET (`47`) | - |
+| right_bracket | (2,14) | KC_RIGHT_BRACKET (`48`) | - |
+| backslash | (2,15) | KC_BACKSLASH (`49`) | - |
+| pgdn | (2,16) | KC_PAGE_DOWN (`78`) | - |
+| m3 | (3,0) | F13 (standard HID, NOT a mouse button — confirmed) (`104`) | - |
+| caps | (3,1) | KC_ESC (`41`) | - |
+| a | (3,2) | KC_A (`4`) | RGB_RMOD (`30754`) |
+| s | (3,3) | KC_S (`22`) | RGB_VAD (`30760`) |
+| d | (3,4) | KC_D (`7`) | RGB_HUD (`30756`) |
+| f | (3,5) | KC_F (`9`) | RGB_SAD (`30758`) |
+| g | (3,6) | KC_G (`10`) | RGB_SPD (`30762`) |
+| h | (3,8) | KC_H (`11`) | - |
+| j | (3,9) | KC_J (`13`) | - |
+| k | (3,10) | KC_K (`14`) | - |
+| l | (3,11) | KC_L (`15`) | - |
+| semicolon | (3,12) | KC_SEMICOLON (`51`) | - |
+| quote | (3,13) | KC_QUOTE (`52`) | - |
+| enter | (3,14) | KC_ENTER (`40`) | - |
+| home | (3,16) | KC_HOME (`74`) | KC_END (`77`) |
+| m4 | (4,0) | MACRO(4) (`30468`) | - |
+| shift_left | (4,1) | KC_LEFT_SHIFT (`225`) | - |
+| z | (4,3) | KC_Z (`29`) | - |
+| x | (4,4) | KC_X (`27`) | - |
+| c | (4,5) | KC_C (`6`) | - |
+| v | (4,6) | KC_V (`25`) | - |
+| b | (4,7) | KC_B (`5`) | KB_CUSTOM(0x7E17) (Keychron-specific, undecoded) (`32279`) |
+| n | (4,8) | KC_N (`17`) | UNKNOWN (0x7013) (`28691`) |
+| m | (4,9) | KC_M (`16`) | - |
+| comma | (4,10) | KC_COMMA (`54`) | - |
+| period | (4,11) | KC_DOT (`55`) | - |
+| slash | (4,12) | KC_SLASH (`56`) | - |
+| shift_right | (4,13) | KC_RIGHT_SHIFT (`229`) | - |
+| arrow_up | (4,15) | KC_UP (`82`) | - |
+| m5 | (5,0) | MACRO(5) (`30469`) | - |
+| ctrl_left | (5,1) | KC_LEFT_CTRL (`224`) | - |
+| cmd_left | (5,2) | KC_LEFT_GUI (`227`) | - |
+| fn_left | (5,3) | LT(3, KC_SPACE) (`17196`) | - |
+| option_left | (5,5) | KC_LEFT_ALT (`226`) | - |
+| space_left | (5,6) | KC_SPACE (`44`) | - |
+| space_right | (5,8) | KC_SPACE (`44`) | KB_CUSTOM(0x7E17) (Keychron-specific, undecoded) (`32279`) |
+| cmd_right | (5,11) | KC_RIGHT_ALT (`230`) | - |
+| fn1_right | (5,12) | KC_END (`77`) | - |
+| ctrl_right | (5,13) | KC_RIGHT_CTRL (`228`) | - |
+| arrow_left | (5,14) | KC_LEFT (`80`) | - |
+| arrow_down | (5,15) | KC_DOWN (`81`) | - |
+| arrow_right | (5,16) | KC_RIGHT (`79`) | - |
+---free-slots---
+`esc`, `ins`, `del`, `grave`, `5`, `6`, `7`, `8`, `9`, `0`, `minus`, `equals`, `backspace`, `pgup`, `m2`, `y`, `u`, `i`, `o`, `p`, `left_bracket`, `right_bracket`, `backslash`, `pgdn`, `m3`, `caps`, `h`, `j`, `k`, `l`, `semicolon`, `quote`, `enter`, `m4`, `shift_left`, `z`, `x`, `c`, `v`, `m`, `comma`, `period`, `slash`, `shift_right`, `arrow_up`, `m5`, `ctrl_left`, `cmd_left`, `fn_left`, `option_left`, `space_left`, `cmd_right`, `fn1_right`, `ctrl_right`, `arrow_left`, `arrow_down`, `arrow_right`
+**Matrix gaps (no known switch, `KC_NO`):** (1,15), (2,7), (3,7), (3,15), (4,2), (4,14), (4,16), (5,4), (5,7), (5,9), (5,10). Whether a physical switch sits at any of these is unverified (wide keys occupy several columns); do not bind without checking.
