@@ -1182,11 +1182,11 @@
       "example": "LT(3, KC_SPACE) = 0x432c"
     },
     "mod_tap": {
-      "mask": "0xf000",
+      "mask": "0xe000",
       "prefix": "0x2000",
-      "mods": ["LSHIFT", "RSHIFT", "LCTRL", "RCTRL", "LALT", "RALT", "LGUI", "RGUI"],
-      "layout": "0x2MKK: M = modifier nibble (0 LSHIFT, 1 RSHIFT, 2 LCTRL, 3 RCTRL, 4 LALT, 5 RALT, 6 LGUI, 7 RGUI), KK = HID keycode",
-      "status": "unverified: decoded by analogy, no MT binding exists on the reference board"
+      "mods": ["CTL", "SFT", "ALT", "GUI"],
+      "layout": "QMK bitmask: 0x2000 | (mods << 8) | KK, mods = (v >> 8) & 0x1F with bit 0x01 CTL, 0x02 SFT, 0x04 ALT, 0x08 GUI; bit 0x10 makes the mods right-hand (RCTL, RSFT, ...); several mods are shown joined with |; KK = HID keycode",
+      "status": "unverified on hardware: QMK encoding, no MT binding exists on the reference board"
     },
     "macro": {
       "range": "0x7700-0x770f",

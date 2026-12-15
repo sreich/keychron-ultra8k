@@ -60,7 +60,7 @@ them). Standard keys use plain QMK/HID usage values (4 = `KC_A` ... 231 =
 | Form | Encoding | Status |
 | --- | --- | --- |
 | Layer-tap `LT(l, kc)` | `0x4LKK`: `L` = layer nibble, `KK` = HID keycode. `LT(3, KC_SPACE)` = `0x432C` = 17196 | Confirmed (read from the board) |
-| Mod-tap `MT(mod, kc)` | `0x2MKK`: `M` = 0 LSHIFT, 1 RSHIFT, 2 LCTRL, 3 RCTRL, 4 LALT, 5 RALT, 6 LGUI, 7 RGUI | **Unverified**: decoded by analogy, no mod-tap binding exists on the tested unit |
+| Mod-tap `MT(mods, kc)` | QMK bitmask: `0x2000 \| (mods << 8) \| KK`, `mods` = `(v >> 8) & 0x1F`: `0x01` CTL, `0x02` SFT, `0x04` ALT, `0x08` GUI, `0x10` = right-hand. Shown as e.g. `MT(LSFT, KC_A)`, `MT(RCTL\|RSFT, KC_A)` | **Unverified on hardware**: no mod-tap binding exists on the tested unit. This corrects the earlier Python tool, which treated the nibble as an index (0 LSHIFT, 1 RSHIFT, 2 LCTRL, ...) and so named most mod-taps wrongly and showed all right-hand ones as `UNKNOWN`. |
 | Shifted `LSFT(kc)` | `0x0200 \| kc`, e.g. `LSFT(KC_GRAVE)` = `0x0235` | Recorded in the board definition; decode does not name it (shows as `UNKNOWN`) |
 | `MACRO(n)` | `0x7700 + n` | Confirmed for the range; see [macros.md](macros.md) |
 | RGB block | `0x7820`-`0x782A`: `RGB_TOG`, `RGB_MOD`, `RGB_RMOD`, `RGB_HUI`, `RGB_HUD`, `RGB_SAI`, `RGB_SAD`, `RGB_VAI`, `RGB_VAD`, `RGB_SPI`, `RGB_SPD` | Seen on the board |

@@ -112,7 +112,8 @@ optional `encoders` map written by new backups. Old files still load.
 - Keymap read/write, backup/verify/restore, snapshots, `docs`, `encoder get`, `macro get`
   and `find` work against the author's unit. The test suite never touches hardware; it
   runs against an in-memory fake board.
-- Mod-tap (`MT`) decoding is by analogy with layer-tap and is **unverified** on hardware.
+- Mod-tap (`MT`) decoding follows QMK's bitmask encoding and is **unverified** on hardware
+  (no mod-tap binding exists on the tested unit).
 - Macro decoding was checked against a populated macro buffer for down/up, text and
   separators only; see [docs/macros.md](docs/macros.md).
 - Not implemented: knob writes (they do nothing), macro writes, lighting, polling rate,

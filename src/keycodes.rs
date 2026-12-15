@@ -43,16 +43,24 @@ impl BoardDef {
             let layer = (value >> 8) & 0x0F;
             return format!("LT({layer}, {})", hex_kc(value & 0xFF));
         }
-        if value & 0xF000 == self.index.mod_tap {
-            let m = usize::from((value >> 8) & 0x0F);
-            let mod_name = self
+        if value & 0xE000 == self.index.mod_tap {
+            // QMK: MT(mods, kc) = 0x2000 | (mods & 0x1F) << 8 | kc, where the
+            // low four mod bits are CTL, SFT, ALT, GUI and 0x10 selects the
+            // right-hand modifiers.
+            let mod_bits = (value >> 8) & 0x1F;
+            let hand = if mod_bits & 0x10 != 0 { 'R' } else { 'L' };
+            let names: Vec<String> = self
                 .encodings
                 .mod_tap
                 .mods
-                .get(m)
-                .cloned()
-                .unwrap_or_else(|| format!("MOD_{m}"));
-            return format!("MT({mod_name}, {})", hex_kc(value & 0xFF));
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| mod_bits & (1 << bit) != 0)
+                .map(|(_, name)| format!("{hand}{name}"))
+                .collect();
+            if !names.is_empty() {
+                return format!("MT({}, {})", names.join("|"), hex_kc(value & 0xFF));
+            }
         }
         for (table, entries) in [
             (&self.index.zmk, &self.keycodes.zmk),
@@ -141,9 +149,18 @@ mod tests {
     #[test]
     fn decode_mod_tap_unverified() {
         let d = def();
-        assert_eq!(d.decode(0x2204), "MT(LCTRL, KC_A)");
-        assert_eq!(d.decode(0x2729), "MT(RGUI, KC_ESC)");
-        assert_eq!(d.decode(0x2F04), "MT(MOD_15, KC_A)");
+        assert_eq!(d.decode(0x2204), "MT(LSFT, KC_A)");
+        assert_eq!(d.decode(0x2129), "MT(LCTL, KC_ESC)");
+        assert_eq!(d.decode(0x2404), "MT(LALT, KC_A)");
+        assert_eq!(d.decode(0x2804), "MT(LGUI, KC_A)");
+        assert_eq!(d.decode(0x2304), "MT(LCTL|LSFT, KC_A)");
+        assert_eq!(d.decode(0x3204), "MT(RSFT, KC_A)");
+        assert_eq!(d.decode(0x3304), "MT(RCTL|RSFT, KC_A)");
+        assert_eq!(d.decode(0x3F04), "MT(RCTL|RSFT|RALT|RGUI, KC_A)");
+        // no modifier bits set: not a valid mod-tap
+        assert_eq!(d.decode(0x2004), "UNKNOWN (0x2004)");
+        // layer-tap still wins in 0x4000-0x4FFF
+        assert_eq!(d.decode(0x4204), "LT(2, KC_A)");
     }
 
     #[test]

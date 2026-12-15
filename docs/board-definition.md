@@ -20,15 +20,16 @@ compiled into the binary with `include_str!`. `--board FILE` replaces it for one
 | `wide_keys` | Keys that occupy several matrix cells, for documentation. |
 | `encoders` | `left` and `right` knob: VIA encoder `id` and the `click` key name. `writes_take_effect` records the finding that raw writes do nothing. |
 | `keycodes` | Name tables: `standard` (HID/QMK), `zmk` (ZMK-specific values), `rgb`. Entries are `{value, name, note?}`; `find` searches names and notes. |
-| `encodings` | How structured keycodes decode: `layer_tap` (`0x4LKK`), `mod_tap` (`0x2MKK`, with a `mods` name list and a `status`), `macro` range, `keychron_custom` range. |
+| `encodings` | How structured keycodes decode: `layer_tap` (`0x4LKK`), `mod_tap` (QMK bitmask `0x2000 | mods << 8 | KK`, with a `mods` name list for the four mod bits and a `status`), `macro` range, `keychron_custom` range. |
 | `watchlist[]` | Keycodes the generated "Do we have key X?" table checks. |
 
-Fields added after the first version of the file: `encodings.mod_tap.mods`.
+Fields added after the first version of the file: `encodings.mod_tap.mods`. The
+`mod_tap` mask is `0xe000` (it covers `0x2000`-`0x3FFF`).
 
 The decode order is: `KC_NO`, `KC_TRANSPARENT`, the standard table, layer-tap, mod-tap,
 the ZMK table, the RGB table, the macro range, the Keychron custom range, then
-`UNKNOWN (0x....)`. Mod-tap is decoded by analogy with layer-tap and is **unverified**:
-no mod-tap binding exists on the reference unit.
+`UNKNOWN (0x....)`. Mod-tap is decoded with QMK's bitmask encoding and is **unverified on
+hardware**: no mod-tap binding exists on the reference unit.
 
 Encoder ids on this board are the reverse of what one expects: **encoder 1 is the left
 knob, encoder 0 the right knob** (measured).

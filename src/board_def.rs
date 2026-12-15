@@ -259,8 +259,12 @@ impl BoardDef {
         // doubles as the comparison value.
         ensure!(
             parse_u16(&raw.encodings.layer_tap.mask)? == 0xf000
-                && parse_u16(&raw.encodings.mod_tap.mask)? == 0xf000,
-            "layer_tap/mod_tap masks other than 0xf000 are not supported"
+                && parse_u16(&raw.encodings.mod_tap.mask)? == 0xe000,
+            "layer_tap mask must be 0xf000 and mod_tap mask 0xe000"
+        );
+        ensure!(
+            raw.encodings.mod_tap.mods.len() == 4,
+            "mod_tap.mods must name the four mod bits (CTL, SFT, ALT, GUI)"
         );
         index.layer_tap = parse_u16(&raw.encodings.layer_tap.prefix)?;
         index.mod_tap = parse_u16(&raw.encodings.mod_tap.prefix)?;
